@@ -290,7 +290,7 @@ function startGame(stage, st) {
   vaultP.then(() => world.returnDeathDrops()); // v0.49.41 죽어서 떨어뜨린 장비는 다시 접속하면 창고로
   hud.attach(world);
   const save = (force) => {
-    if (window.__noSave) return;
+    if (window.__noSave || window.__hold) return;
     world.saveGround();
     st.savedAt = Date.now();
     st.gver = GAME_VERSION; const json = JSON.stringify(st); // v0.49.16 기기 · 서버 저장이 같은 문자열을 쓴다 (예전엔 두 번 만들어 휴대폰에서 멈칫)
@@ -343,7 +343,7 @@ function startGame(stage, st) {
   const PR_MAX = stage.pr, PR_MIN = Math.min(PR_MAX, isTouch ? 0.75 : 1);
   const loop = () => {
     const dt = Math.min(0.05, clock.getDelta());
-    if (window.__stop) { requestAnimationFrame(loop); return; } // 개발용: 화면 멈춤
+    if (window.__stop || window.__hold) { requestAnimationFrame(loop); return; } // 개발용: 화면 멈춤 · v0.52.8 접속 확인 중
     // 한 곳에서 오류가 나도 게임이 통째로 멈추지 않게 (예전엔 다음 프레임 예약이 안 돼 화면이 굳었다)
     const safe = (name, fn) => { try { fn(); } catch (e) { if ((loopErr[name] = (loopErr[name] || 0) + 1) <= 3) { console.error(name, e); cloud.reportError(`[loop:${name}] ${e?.message}`, e?.stack, GAME_VERSION); } } };
     safe('input', () => input.update());
@@ -396,6 +396,18 @@ function startGame(stage, st) {
     try { windows.close(); } catch { /* 무시 */ }
     document.querySelectorAll('canvas, #hud, #window, #winAlert, #gameAsk, #askBox').forEach((x) => { x.style.display = 'none'; });
   };
+  // v0.52.8 다른 기기에 넘어갔는지: 한동안 가려져 있던 창이 다시 보이면 게임을 멈추고 먼저 서버에 묻는다.
+  //  가려진 창은 브라우저가 멈춰 30초 확인을 못 해서, 돌아오자마자 낡은 진행으로 저장 · 진행하던 것 (「백섭」)
+  const recheck = async () => {
+    if (!cloud.id || window.__stop || window.__hold || document.hidden) return;
+    if (Date.now() - (cloud.aliveAt || 0) < 20000) return;
+    window.__hold = true;
+    const moved = await cloud.check();
+    window.__hold = false;
+    if (moved) cloud.kick();
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
+  addEventListener('focus', recheck); addEventListener('pageshow', recheck);
   window.addEventListener('beforeunload', () => save(true));
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
   window.__game = { world, stage, st, save, tut, windows };

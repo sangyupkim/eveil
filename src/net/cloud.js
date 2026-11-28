@@ -161,8 +161,9 @@ export const cloud = {
     const ping = async () => {
       if (!account || this.moved) return;
       const p = await post({ type: 'ash_ping', token: account.token });
-      if (p.ok && p.moved) this.kick();
+      if (p.ok && p.moved) this.kick(); else if (p.ok) this.aliveAt = Date.now();
     };
+    this.aliveAt = Date.now();
     this.pingT = setInterval(ping, 30000); // v0.49.28 5초 → 30초 (서버가 옛 기기 저장은 따로 막는다 · 화면이 다시 보이면 바로 확인)
     if (!this.pingOn) { this.pingOn = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); }); addEventListener('focus', () => ping()); addEventListener('pageshow', () => ping()); }
     let data = null;
@@ -180,6 +181,14 @@ export const cloud = {
     }
     try { data = r.data ? JSON.parse(r.data) : null; } catch { /* 깨진 저장 */ }
     return { ok: true, data };
+  },
+  // v0.52.8 지금 확인: 다른 기기가 가져갔으면 true (서버에 닿지 않으면 false — 막지 않는다)
+  aliveAt: 0,
+  async check() {
+    if (!account || this.moved) return this.moved;
+    const p = await Promise.race([post({ type: 'ash_ping', token: account.token }), new Promise((ok) => setTimeout(() => ok({ ok: false }), 5000))]);
+    if (p.ok && !p.moved) this.aliveAt = Date.now();
+    return !!(p.ok && p.moved);
   },
   // 다른 기기가 가져갔다: 이 기기의 지금 진행을 마지막으로 한 번 올리고(final) 멈춘다
   async kick() {
@@ -205,7 +214,7 @@ export const cloud = {
     const r = await pending;
     pending = null;
     this.state = r.ok ? 'saved' : 'error';
-    if (r.ok) this.savedAt = now;
+    if (r.ok) { this.savedAt = now; this.aliveAt = now; }
     if (r.error === 'auth') this.logout();
     if (r.error === 'moved') this.kick();
     if (r.error === 'behind') this.onBehind?.(); // v0.52.7 서버에 더 진행된 저장이 있다 (이 기기 진행이 낡음)
