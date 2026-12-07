@@ -267,6 +267,14 @@ export function showNotices(list) {
   document.body.appendChild(el);
 }
 
+// v0.52.9 저장 크기 줄이기: 긴 소수(110.12538166665965 같은)를 줄인다 (1 이상은 소수 셋째 자리, 1 미만은 여섯째 자리)
+const saveNum = (k, v) => (typeof v === 'number' && !Number.isInteger(v) && Number.isFinite(v) ? (Math.abs(v) >= 1 ? Math.round(v * 1e3) / 1e3 : Math.round(v * 1e6) / 1e6) : v);
+// v0.52.9 저장 실패는 숨기지 않고 알린다 (같은 까닭은 한 번만 — 다음 자동 저장 때 다시 시도한다)
+const SAVE_WHY = { local: '이 기기 저장 공간이 모자라 저장하지 못했습니다', big: '저장이 너무 커서 서버에 올리지 못했습니다', offline: '서버에 닿지 않아 서버 저장을 다음에 다시 시도합니다', bad_save: '서버 저장에 실패했습니다 · 다시 시도합니다' };
+const warned = new Set();
+const saveWarn = (why) => { if (warned.has(why)) return; warned.add(why); globalThis.__game?.world?.ui?.toast?.(SAVE_WHY[why] || SAVE_WHY.bad_save, '#ff9a6a'); };
+globalThis.__saveWarn = saveWarn;
+
 function startGame(stage, st) {
   if (window.__started) return; window.__started = true; // 한 번만
   linkQuick(st, CONFIG.quickSlots); packShards(st.inv); packBooks(st.inv); fixHands(st); // v0.49.58 활 아닌 무기 + 화살통 // v0.49.11 흩어진 파편을 옵션마다 한 칸으로 · v0.49.25 같은 스킬북도 한 칸으로
@@ -293,8 +301,8 @@ function startGame(stage, st) {
     if (window.__noSave || window.__hold) return;
     world.saveGround();
     st.savedAt = Date.now();
-    st.gver = GAME_VERSION; const json = JSON.stringify(st); // v0.49.16 기기 · 서버 저장이 같은 문자열을 쓴다 (예전엔 두 번 만들어 휴대폰에서 멈칫)
-    if (!saveChar(st, json)) console.warn('저장 실패');
+    st.gver = GAME_VERSION; const json = JSON.stringify(st, saveNum); // v0.49.16 기기 · 서버 저장이 같은 문자열을 쓴다 (예전엔 두 번 만들어 휴대폰에서 멈칫) · v0.52.9 긴 소수는 줄여서
+    if (!saveChar(st, json)) saveWarn('local');
     cloud.save(st, force === true, json);
   };
   const windows = new Windows(world, save);

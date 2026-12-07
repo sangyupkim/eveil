@@ -1,6 +1,6 @@
 // 아이콘: Flare 아이콘 묶음(icons.webp, 64×64 칸 8줄)에서 잘라 쓴다. 초상화는 Flare 초상화 그림
 import { BASES } from '../data/items.js';
-import { SKILLS, BOOK_TIERS } from '../data/skills.js';
+import { SKILLS, BOOK_TIERS, skillChasu } from '../data/skills.js';
 import { ITEM_LOOK, SKILL_ICON, SKILL_FILTER, faceOf } from '../data/flareWorld.js';
 import { SCHOOL_ICON } from '../data/skills_more.js';
 import { image, DATA, animImage } from '../engine2d/sprites.js';
@@ -50,7 +50,7 @@ const enchantKind = (b) => { if (!b?.slot) return null; if (b.slot === 'ring' ||
   if (b.slot !== 'weapon') return null; return ['dagger'].includes(b.cls) ? 'dagger' : ['wand', 'staff', 'scepter', 'gscepter'].includes(b.cls) ? 'wand' : ['sword', 'greatsword', 'axe', 'mace'].includes(b.cls) ? 'sword' : null; };
 function enchantIcon(it) { const k = enchantKind(BASES[it.base]); if (!k) return null; const L = ENCHANT[k], h = Math.abs((it.uid || 0) * 2654435761 % 4294967296); return 3000 + L[h % L.length]; }
 export function itemIcon(it) {
-  if (it.book) return iconUrl(SKILL_ICON[it.book] ?? SCHOOL_ICON[SKILLS[it.book]?.school] ?? 225, BOOK_TIERS[SKILLS[it.book].tier].color, SKILL_FILTER[it.book] || ''); // v0.41 책은 그 스킬 아이콘 + 단계 색 테두리
+  if (it.book) return iconUrl(SKILL_ICON[it.book] ?? SCHOOL_ICON[SKILLS[it.book]?.school] ?? 225, BOOK_TIERS[skillChasu(SKILLS[it.book])].color, SKILL_FILTER[it.book] || ''); // v0.41 책은 그 스킬 아이콘 + 단계 색 테두리
   if (it.shard) return iconUrl(2097, '#c58cff'); // 능력치 파편: 깨진 돌 조각 (v0.49.25, 보랏빛 수정은 자수정과 같은 그림이라 바꿈) · 모두 같은 그림 + 칸 아래 옵션 글 (cellTag)
   if (BASES[it.base]?.type === 'pet') return petIcon(BASES[it.base].pet);
   if (ELIXIRS[it.base]) return iconUrl(ITEM_LOOK[it.base]?.icon ?? 84, ELIXIRS[it.base].color);

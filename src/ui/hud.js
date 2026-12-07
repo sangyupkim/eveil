@@ -232,6 +232,8 @@ export class HUD {
       tf.querySelector('i').style.transformOrigin = 'left';
       tf.querySelector('.thp span').textContent = `${Math.ceil(t.hp).toLocaleString()} / ${t.maxHp.toLocaleString()}`;
     }
+    // v0.52.9 던전 변이 이름표는 대상(보스) 체력바 밑으로 (이름이 두 줄이 되어도 겹치지 않게)
+    { const dm = document.getElementById('dgMuts'); if (dm) { const top = t ? `${Math.round(tf.getBoundingClientRect().bottom + 6)}px` : ''; if (dm.style.top !== top) dm.style.top = top; } }
     $('#autoText').hidden = !w.auto;
     $('#btnAuto').classList.toggle('on', w.auto);
 

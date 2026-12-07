@@ -786,7 +786,7 @@ html.force-land #rotate { display: none !important; }
 .menu-toggle { height: calc(var(--u) * 3.9); width: calc(var(--u) * 2.4); }
 .menuCol .chev { transform: rotate(-135deg) translate(-0.1em, 0.1em); }
 .menuCol.closed .chev { transform: rotate(45deg) translate(0.1em, -0.1em); }
-#tl #mapWrap { margin-top: 6px; pointer-events: auto; }
+#tl #mapWrap { margin-top: calc(var(--u) * 0.7 + 6px); pointer-events: auto; } /* v0.52.9 각성 표시(초상화 아래로 삐져나옴)와 지도가 겹치지 않게 */
 #trBoxes { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; width: calc(var(--u) * 20); }
 #trBoxes #qPanel, #trBoxes #questBox { margin-top: 0; width: 100%; max-width: none; text-align: right; pointer-events: auto; }
 #trBoxes .qbody { cursor: pointer; }
@@ -934,3 +934,18 @@ body.ui-edit #qsets { display: none; }
 .langPick { display: flex; justify-content: center; gap: calc(var(--u) * 0.8); margin: calc(var(--u) * 0.5) auto calc(var(--u) * 0.7); }
 .langPick .btn { min-height: 0; min-width: 7.5em; padding: 0.4em 1.4em; font-size: calc(var(--u) * 1.05); opacity: 0.6; }
 .langPick .btn.on { opacity: 1; color: var(--brass-hi); border-color: var(--brass-hi); box-shadow: 0 0 12px rgba(232, 195, 106, 0.35); }
+
+/* v0.52.9 구매 단추: 누를 때 눌림 · 성공(초록 빛 + 「구매 완료」) · 실패(빨갛게 흔들림 + 까닭) */
+.buyBtn { position: relative; overflow: visible; transition: transform 0.08s; }
+.buyBtn:active { transform: scale(0.93); filter: brightness(1.25); }
+.buyBtn.short { opacity: 0.55; }
+.buyBtn.buyNo { animation: buyNo 0.4s ease-in-out; }
+.buyFxBox { position: fixed; z-index: 60; pointer-events: none; }
+.buyFxBox i { position: absolute; inset: 0; border-radius: 6px; animation: buyOk 0.6s ease-out forwards; }
+.buyFxBox.no i { animation-name: buyNoRing; }
+@keyframes buyOk { 0% { box-shadow: 0 0 0 0 rgba(127, 224, 122, 0.95), inset 0 0 12px rgba(127, 224, 122, 0.8); } 100% { box-shadow: 0 0 0 16px rgba(127, 224, 122, 0), inset 0 0 0 rgba(127, 224, 122, 0); } }
+@keyframes buyNoRing { 0% { box-shadow: 0 0 0 0 rgba(255, 96, 80, 0.9); } 100% { box-shadow: 0 0 0 10px rgba(255, 96, 80, 0); } }
+@keyframes buyNo { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5px); background: #6a1a12; } 40% { transform: translateX(5px); } 60% { transform: translateX(-4px); } 80% { transform: translateX(3px); } }
+.buyFloat { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); white-space: nowrap; pointer-events: none; z-index: 5; font-weight: 800; font-size: calc(var(--u) * 0.85); color: #7fe07a; text-shadow: 0 1px 3px #000, 0 0 6px #000; animation: buyFloat 1.1s ease-out forwards; }
+.buyFloat.no { color: #ff7060; }
+@keyframes buyFloat { 0% { opacity: 0; transform: translate(-50%, 6px); } 15% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -14px); } }

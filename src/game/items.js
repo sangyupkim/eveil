@@ -3,7 +3,7 @@ import { MIX_ITEM, mixUnique } from '../data/resist.js';
 import { MUGAN_FLAT, muganK, muganName } from '../data/mugan.js';
 import { HIGH_TIERS } from '../data/items.js';
 import { BASES, AFFIXES, RARITY, RARITY_ORDER, AFFIX_PREFIX, LEGEND_NAMES, MYTH_NAMES, WEAPON_CLASSES, affixFits, statPref, UTILITY_AFFIX, atkKindOf, favOf } from '../data/items.js';
-import { SKILLS, BOOK_TIERS } from '../data/skills.js';
+import { SKILLS, BOOK_TIERS, skillChasu } from '../data/skills.js';
 import { R, randInt, pick, weighted } from './rng.js';
 import { UNIQUES, UNIQUE_BASE } from '../data/titles.js';
 import { NAMED_LEGENDS, socketRoll } from '../data/legends.js';
@@ -140,7 +140,7 @@ function baseName(it) {
 
 export function itemColor(it) {
   if (it.shard) return it.shard.great ? '#ffb84a' : '#c58cff';
-  if (it.book) return BOOK_TIERS[SKILLS[it.book].tier].color;
+  if (it.book) return BOOK_TIERS[skillChasu(SKILLS[it.book])].color;
   if (!it.rarity) return '#e8e2d4';
   return RARITY[it.rarity].color;
 }

@@ -34,7 +34,7 @@ interface DB {
   batch(s: Stmt[]): Promise<unknown>;
 }
 
-const SAVE_MAX = 300_000;
+const SAVE_MAX = 1_500_000; // v0.52.9 30만 → 150만 (용병 300명 · 많은 보석을 가진 캐릭터가 넘쳐 저장이 계속 실패하던 것, D1 한 줄 2MB 안)
 const ITER = 100_000;
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((x) => x.toString(16).padStart(2, '0')).join('');
 const unhex = (s: string) => new Uint8Array((s.match(/../g) ?? []).map((x) => parseInt(x, 16)));
@@ -147,7 +147,17 @@ export async function ashen(db: DB, d: Record<string, unknown>, ip: string, admi
     const wk = String(d.wk ?? ''), g = Math.floor(Number(d.g));
     if (!/^w\d{4}-\d{2}-\d{2}$/.test(wk) || !(g >= 0 && g <= 4)) return { ok: false, error: 'bad' };
     const r = await db.prepare('SELECT name, t FROM ash_raid WHERE wk = ? AND g = ? ORDER BY t ASC, at ASC LIMIT 50').bind(wk, g).all();
-    return { ok: true, list: r.results || [] };
+    // v0.52.9 내 기록 · 순위 (토큰 · cid가 오면, 50위 밖이어도)
+    let me: { t: number; r: number } | null = null;
+    if (d.token && d.cid && /^[a-z0-9]{4,16}$/.test(String(d.cid))) {
+      const uid = await who(db, d);
+      if (uid) {
+        const mk = `${uid}/${d.cid}`;
+        const mine = await db.prepare('SELECT t FROM ash_raid WHERE wk = ? AND g = ? AND id = ?').bind(wk, g, mk).first<{ t: number }>();
+        if (mine) { const c = await db.prepare('SELECT COUNT(*) AS n FROM ash_raid WHERE wk = ? AND g = ? AND t < ?').bind(wk, g, mine.t).first<{ n: number }>(); me = { t: mine.t, r: (c?.n || 0) + 1 }; }
+      }
+    }
+    return { ok: true, list: r.results || [], me };
   }
   if (type === 'ash_register' || type === 'ash_login') {
     const id = String(d.id ?? '').trim().toLowerCase();
@@ -254,8 +264,11 @@ export async function ashen(db: DB, d: Record<string, unknown>, ip: string, admi
     // v0.50 왕좌 원정 기록: 이번 주만 · 등급별 최소 시간보다 빠르면 거절 · 하루 20번까지 · 순위 이름은 차지한 닉네임
     const g = Math.floor(Number(d.g)), t = Number(d.t);
     const k = new Date(Date.now() + 9 * 3600e3); k.setUTCDate(k.getUTCDate() - ((k.getUTCDay() + 6) % 7)); const wk = 'w' + k.toISOString().slice(0, 10);
-    if (String(d.wk) !== wk || !(g >= 0 && g <= 4) || !(t > 0 && t <= 900)) return { ok: false, error: 'bad' };
-    if (t < 60 + 30 * g) return { ok: false, error: 'too_fast' };
+    // v0.52.9 지난주에 시작해 월요일 0시를 넘겨 끝난 원정도 그 주 기록으로 받는다 (정비 시간이 64초라 그보다 빠른 기록만 거절)
+    const pk = new Date(k.getTime() - 7 * 86400e3), pwk = 'w' + pk.toISOString().slice(0, 10);
+    const rwk = String(d.wk);
+    if ((rwk !== wk && rwk !== pwk) || !(g >= 0 && g <= 4) || !(t > 0 && t <= 960)) return { ok: false, error: 'bad' };
+    if (t < 60) return { ok: false, error: 'too_fast' };
     const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     const c = await db.prepare('SELECT n FROM ash_raid_put WHERE id = ? AND day = ?').bind(key, day).first<{ n: number }>();
     if ((c?.n || 0) >= 20) return { ok: false, error: 'limit' };
@@ -264,7 +277,7 @@ export async function ashen(db: DB, d: Record<string, unknown>, ip: string, admi
     if (!nm) return { ok: false, error: 'no_nick' };
     const sk = String(d.sk ?? '').slice(0, 300);
     await db.prepare('INSERT INTO ash_raid (wk, g, id, name, t, sk, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(wk, g, id) DO UPDATE SET name = excluded.name, t = excluded.t, sk = excluded.sk, at = excluded.at WHERE excluded.t < ash_raid.t')
-      .bind(wk, g, key, nm.name, Math.round(t * 10) / 10, sk, Date.now()).run();
+      .bind(rwk, g, key, nm.name, Math.round(t * 10) / 10, sk, Date.now()).run();
     await db.prepare('DELETE FROM ash_raid WHERE wk < ?').bind('w' + new Date(Date.now() - 35 * 86400e3).toISOString().slice(0, 10)).run();
     return { ok: true };
   }
@@ -355,7 +368,8 @@ export async function ashen(db: DB, d: Record<string, unknown>, ip: string, admi
       last = true;
     }
     const data = String(d.data ?? '');
-    if (data.length < 2 || data.length > SAVE_MAX || data[0] !== '{') return { ok: false, error: 'bad_save' };
+    if (data.length > SAVE_MAX || new TextEncoder().encode(data).length > 1_900_000) return { ok: false, error: 'big' }; // v0.52.9 너무 큼은 따로 알린다 (D1 한 줄 2MB 안, 바이트로도 잰다)
+    if (data.length < 2 || data[0] !== '{') return { ok: false, error: 'bad_save' };
     const at = Math.floor(Number(d.at)) || 0;
     // v0.44.69 예전 버전 창(패치 전부터 켜 둔 창)이 더 새 버전이 쓴 저장을 덮지 못하게
     {

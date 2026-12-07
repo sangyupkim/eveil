@@ -3,7 +3,7 @@
 import { BASES } from '../data/items.js';
 import { addItem, bagSize } from './inventory.js';
 import { cloud } from '../net/cloud.js';
-import { mergeShard, sameShard } from './shards.js';
+import { mergeShard, autoGrind, sameShard } from './shards.js';
 import { isStack, sameStack } from './items.js';
 
 export const VAULT_BASE = 100;
@@ -69,6 +69,7 @@ export function vaultPut(st, uid) {
 export function vaultAdd(st, it) {
   if (!vaultReady()) return false;
   if (it?.rarity === 'myth') it.owner ||= st.cid;
+  if (it?.shard && autoGrind(st, it)) return true; // v0.52.9 가루 자동 갈기
   if (it?.shard && mergeShard(V.items, it)) { save(); return true; } // 같은 옵션 파편은 한 칸에
   const same = stack(it) && V.items.find((x) => sameStack(x, it));
   if (!same && V.items.length >= vaultSize(st)) return false;

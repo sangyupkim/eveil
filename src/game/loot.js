@@ -1,6 +1,6 @@
 // 몬스터 드랍과 사망 시 아이템 드랍
 import { CONFIG, LOOT } from '../data/config.js';
-import { SKILLS } from '../data/skills.js';
+import { SKILLS, skillChasu } from '../data/skills.js';
 import { ZONE_SCHOOLS } from '../data/skills_more.js';
 import { SLOTS } from '../data/items.js';
 import { R, randInt, chance, weighted, pick } from './rng.js';
@@ -89,7 +89,7 @@ export function rollBook(mon, st = null, rng = R, q = null) {
   if (cRec < 5 && r < (big ? 0.15 : 0.05)) c = cRec + 1;
   else if (cRec > 1 && r > 0.75) c = 1 + Math.floor(rng() * (cRec - 1));
   const g = q || Number(weighted(big ? { 1: 6, 2: 3, 3: 3 } : { 1: 6, 2: 3, 3: 1 }, rng));
-  const cOf = (sk) => sk.chasu || Math.max(1, Math.min(5, (sk.tier || 1) - 1));
+  const cOf = skillChasu;
   let pool = Object.keys(SKILLS).filter((id) => { const sk = SKILLS[id]; return !sk.passive && cOf(sk) === c && (sk.q || 2) === g && (big || !(sk.lines?.length > 1)); });
   if (!pool.length) pool = Object.keys(SKILLS).filter((id) => !SKILLS[id].passive && cOf(SKILLS[id]) === c);
   const wts = pool.flatMap((id) => { const w = (zs.includes(SKILLS[id].school) ? 3 : 1) * (st?.skills?.[id] ? 0.5 : 1) * 2; return Array(Math.max(1, Math.round(w))).fill(id); });

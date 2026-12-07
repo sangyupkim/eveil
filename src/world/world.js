@@ -13,7 +13,7 @@ import { TITLE_AT, titleKey, titleName, perkChoices, UNIQUES } from '../data/tit
 // 게임 월드: 플레이어 조작 · 몬스터 AI · 전투 · 스킬 · 드랍 · 사망 · 자동 사냥
 import * as THREE from 'three';
 import { CONFIG, TIERS, AP_TABLE, STAT_NAMES } from '../data/config.js';
-import { SKILLS } from '../data/skills.js';
+import { SKILLS, skillChasu } from '../data/skills.js';
 import { BASES, WEAPON_CLASSES, RARITY_ORDER, isTwoHandedBase, AFFIXES, RARITY } from '../data/items.js';
 import { makeShard } from '../game/shards.js';
 import { cloud } from '../net/cloud.js';
@@ -33,7 +33,7 @@ import { rollLoot, rollDeathDrop, rollBook } from '../game/loot.js';
 import { HORDE, hordePen, conqLeft, hordeGap } from '../data/horde.js';
 import { MUGAN, karmaNeed } from '../data/mugan.js';
 import { muganCurveK } from '../data/tiercurve.js';
-import { RAID, RAID_GRADES, BLESS, BLESS_IDS, RAID_SPOT, raidWeek, raidOf, raidOpen, fmtTime } from '../data/raid.js';
+import { RAID, RAID_GRADES, BLESS, BLESS_IDS, RAID_SPOT, raidWeek, raidOf, raidOpen, fmtTime, raidAllBest } from '../data/raid.js';
 import { salvageItem, dropMats, liberateAdd, dropEss, resAdd, resCount, claim as claimMerc, lootRoomFull, brewCollect, collect as collectPlot, repeatTick, autoBrewTick } from '../game/town.js';
 import { vaultAdd } from '../game/vault.js';
 import { itemIcon, iconUrl, coinIcon, oreIcon, herbIcon, townIcon, bookIcon } from '../ui/icons.js';
@@ -1115,10 +1115,13 @@ export class World {
     this.questEv('raid');
     const g = R.grade, prev = rd.best[g];
     if (!prev || sec < prev) rd.best[g] = Math.round(sec * 10) / 10;
+    raidAllBest(st, g, sec);
     this.ui.toast(`왕좌 원정 ${R.G.name} 완료 · ${fmtTime(sec)}`, '#ffd060'); sfx('awaken');
     const c = this.raidCenter(); this.fx.pillar(c.x, c.z, 0xffd060, 2.2, 9, 2);
     this.raidReward(R);
-    cloud.raidSubmit(R.W.wk, g, sec, st).then((r) => { const W = globalThis.__game?.windows; if (W?.raidRank) delete W.raidRank[`${R.W.wk}|${g}`]; if (r?.error === 'no_nick' || (!r?.ok && st.guest)) this.ui.log('순위에는 계정 · 닉네임이 있어야 올라갑니다', '#a09080'); }).catch(() => {});
+    // v0.52.9 올리지 못하면 까닭을 알린다
+    const why = { no_nick: '순위에는 계정 · 닉네임이 있어야 올라갑니다', limit: '오늘은 원정 기록을 더 올릴 수 없습니다', offline: '서버에 닿지 않아 순위에 올리지 못했습니다' };
+    cloud.raidSubmit(R.W.wk, g, sec, st).then((r) => { const W = globalThis.__game?.windows; if (W?.raidRank) delete W.raidRank[`${R.W.wk}|${g}`]; if (r?.ok) return; const m = st.guest || r?.error === 'no_nick' || !r?.error ? why.no_nick : why[r.error] || '순위에 올리지 못했습니다'; this.ui.log(m, '#a09080'); }).catch(() => this.ui.log(why.offline, '#a09080'));
     this.ui.dirty();
   }
   // 던전 나가기: 묻고 나간다
@@ -3617,11 +3620,15 @@ export class World {
     if (it.base === 'unknown_gate') { if (this.dungeon) { this.ui.toast('던전 밖에서 쓸 수 있습니다'); return; } if (Date.now() > (it.until || 0)) { st.inv.splice(st.inv.indexOf(it), 1); this.ui.toast('길이 닫혔습니다'); this.ui.dirty(); return; } this.enterDungeon(it.zi, 1, { unknown: true, gate: it }); globalThis.__game?.windows?.close?.(); return; }
     if (it.base === 'unknown_map') { if (this.dungeon) { this.ui.toast('던전 밖에서 펼칠 수 있습니다'); return; } this.enterUnknown(); globalThis.__game?.windows?.close?.(); return; } // v0.44.47
     if (it.base === 'box_gear' || it.base === 'box_shard') { this.openRaidBox(it); return; } // v0.50 군주 상자
-    if (it.base === 't_book') { // v0.50 상급 스킬북 고르기권: 지금 차수의 상품 스킬북 하나 (갈래마다)
-      const rec = (st.awakenings || 0), c = Math.max(1, [20, 60, 150, 300, 500].filter((lv) => rec >= lv).length);
-      const ids = Object.keys(SKILLS).filter((id) => SKILLS[id].chasu === c && SKILLS[id].q === 3 && Object.keys(SKILLS[id].req || {}).length === 1);
-      this.ui.choose(`상급 스킬북 고르기 · ${c}차`, '하나를 고르세요', ids.map((id) => ({ label: SKILLS[id].name, sub: `${STAT_NAMES[Object.keys(SKILLS[id].req)[0]] || ''}${st.skills[id] ? ' · 배움' : ''}` })), (i) => {
-        if (i < 0 || !st.inv.includes(it)) return; takeOne(st, 't_book'); const bk = makeBook(ids[i], st); if (!addItem(st, bk)) st.inv.push(bk); this.ui.toast(`${SKILLS[ids[i]].name} 스킬북`, '#ffd060'); sfx('rare'); this.ui.dirty();
+    if (it.base === 't_book') { // v0.50 상급 스킬북 고르기권 · v0.52.9 1~5차 모든 상품 스킬북에서 고른다 (차수 → 스킬, 단검 · 혼합 포함 — 예전엔 지금 차수 한 갈래 다섯 개만 늘 같게 나왔다)
+      const rec = (st.awakenings || 0), cNow = Math.max(1, [20, 60, 150, 300, 500].filter((lv) => rec >= lv).length);
+      const upOf = (c) => Object.keys(SKILLS).filter((id) => !SKILLS[id].passive && skillChasu(SKILLS[id]) === c && SKILLS[id].q === 3).sort((a, b) => (st.skills[a] ? 1 : 0) - (st.skills[b] ? 1 : 0) || SKILLS[a].name.localeCompare(SKILLS[b].name));
+      const tiers = [1, 2, 3, 4, 5].filter((c) => upOf(c).length);
+      this.ui.choose('상급 스킬북 고르기', '차수를 고르세요', tiers.map((c) => ({ label: `${c}차`, sub: `${upOf(c).length}종${c === cNow ? ' · 지금 차수' : ''}` })), (ti) => {
+        if (ti < 0) return; const c = tiers[ti], ids = upOf(c);
+        this.ui.choose(`상급 스킬북 고르기 · ${c}차`, '하나를 고르세요', ids.map((id) => ({ label: SKILLS[id].name, sub: `${Object.keys(SKILLS[id].req || {}).map((k) => STAT_NAMES[k] || k).join(' · ')}${st.skills[id] ? ' · 배움' : ''}` })), (i) => {
+          if (i < 0 || !st.inv.includes(it)) return; takeOne(st, 't_book'); const bk = makeBook(ids[i], st); if (!addItem(st, bk)) st.inv.push(bk); this.ui.toast(`${SKILLS[ids[i]].name} 스킬북`, '#ffd060'); sfx('rare'); this.ui.dirty();
+        });
       }); return; }
     if (['food', 'tool'].includes(BASES[it.base]?.type)) { this.ui.toast({ ration: '파견할 때 챙겨 보냅니다', build_rush: '공사 중인 건물 창에서 씁니다', whet2: '대장간 강화에서 씁니다', ward_scroll: '대장간 강화에서 씁니다' }[it.base] || '쓸 곳에서 씁니다'); return; }
     if (BASES[it.base]?.type === 'raid') { this.ui.toast(it.base === 'whetstone' ? '대장간 강화에서 씁니다' : '대장간에서 씁니다'); return; }

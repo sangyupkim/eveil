@@ -6,7 +6,7 @@ import { powerParts } from '../game/power.js';
 import { rumorsOf, analyzeStart, analyzeTime, rumorUpgrade, rumorName, PLUS, PLUS_MAX, RUMOR_MAX, RUMOR_P } from '../game/rumor.js';
 // 창: 가방(장비) · 스킬 · 능력(스탯/성향) · 상점 · 메뉴
 import { STATS, STAT_NAMES, STAT_COLORS, STAT_DESC, CONFIG } from '../data/config.js';
-import { SKILLS, BOOK_TIERS, GRIP_NAMES } from '../data/skills.js';
+import { SKILLS, BOOK_TIERS, GRIP_NAMES, skillChasu } from '../data/skills.js';
 import { BASES, SLOTS, SLOT_NAMES, RARITY, WEAPON_CLASSES, isTwoHandedBase, isBowBase, isQuiverBase, handsOk } from '../data/items.js';
 import { itemName, itemColor, itemValue, affixText, isBook, makeItem } from '../game/items.js';
 import { scaledArmor, scaledDmg, totalStats, derive, baseMods, affixV, affixK } from '../game/player.js';
@@ -49,15 +49,15 @@ import { awakenOk, skillGrade, QUALITY, gradeName } from '../data/awaken_skills.
 import { ROLE_NAMES } from '../data/skill_roster.js';
 import { hordePen } from '../data/horde.js';
 import { rerollAffix, addSocket, engrave, extractEngrave, extractShard, inherit, inheritCheck, inheritRange, MARK_TICKETS, craftTicket, qRange, polishQuality, rerollMyth, slotTickets, expandGreat } from '../game/raidgear.js';
-import { RAID, RAID_GRADES, RAID_RULES, RAID_SHOP, ENGRAVE, LORDS, raidWeek, raidOf, raidOpen, fmtTime, shopPrice, shopBought, lordName } from '../data/raid.js';
+import { RAID, RAID_GRADES, RAID_RULES, RAID_SHOP, ENGRAVE, LORDS, raidWeek, raidOf, raidOpen, fmtTime, prevWeekKey, shopPrice, shopBought, lordName } from '../data/raid.js';
 import { MUTS as MUTS_ } from '../data/mutators.js';
 const NEED_NAMES = { melee: '근접 무기 (검 · 도끼 · 둔기 · 단검 · 대방패)', bow: '활' }; // v0.50 스킬이 쓰는 무기
 // v0.50 초월 강화 숫자 색: +21 금색 · +50 붉은 금 · +100 무지개
 const plusCls = (n) => n >= 100 ? ' plusRb' : n >= 50 ? ' plusRg' : n > 20 ? ' plusG' : '';
 import { GEMS, GEM_GRADES, gemId, gemGradeName } from '../data/legends.js';
-import { fuseMany, fuseCount, greatCount, greatSlots, applyShard, canApply, lockMax, shardCost, shardVals, shardGrade, gradeName as sgName, gradeColor, useGrade, pullGrade, pullResearch, pullCost as sgCost, pullPool, dustOf, grindShard, fuseShard, pullShard } from '../game/shards.js';
+import { fuseMany, fuseCount, greatCount, greatSlots, applyShard, canApply, lockMax, shardCost, shardVals, shardGrade, gradeName as sgName, gradeColor, useGrade, pullGrade, pullResearch, pullCost as sgCost, pullPool, dustOf, dustAutoOn, grindShard, fuseShard, pullShard } from '../game/shards.js';
 import { HERBS, HERB_IDS, GROW_IDS, herbsAt, RECIPES, ELIXIRS } from '../data/potions.js';
-import { RARITY_IDS, junkCount, discardJunk } from '../game/town.js';
+import { RARITY_IDS, junkCount, discardJunk, awakenTargets, awakenAll, canDismiss, dismissMany, mercPow } from '../game/town.js';
 import { salvageCount, salvageEverywhere, plotMaster, masterOne, wsStoreN, wsStoreCap, wsTake, MYTH_CHANCE, wageTotal, mercWage, buildTime, brew, brewGold, brewCollect, brewTime, BREW_QUEUE, brewQueue, dispatchParty, partyMax, packMax, packBoost, shelterLv, shelterUp } from '../game/town.js';
 import { RESEARCH_MAX, SHELTER, VAULT_SPOT } from '../data/buildings.js';
 import { RAID_SPOT } from '../data/raid.js';
@@ -112,6 +112,10 @@ const mergeOnce = (st, base) => { const b = BASES[base]; if (Math.random() < mer
 // v0.49.89 파편 칸 이름: 옵션 이름만 (긴 이름은 줄여서)
 const SHARD_SHORT = { bossDmg: '보스 피해', magicFind: '아이템 발견', skillExp: '숙련 획득', hpRegen: 'HP 회복', mpRegen: 'MP 회복', goldFind: '골드 획득' };
 const shardName = (id) => SHARD_SHORT[id] || (AFFIXES[id]?.text || id).replace(/\s*[+-]?\{v\}%?/, '').trim();
+// v0.52.9 파편 능력치 묶음 · 한결같은 순서 (옵션 순서 → 일반 · 탁월 → 높은 값)
+const SG_CAT = { all: '전체', main: '주 능력치', atk: '공격', def: '방어', util: '기타' };
+const sgCatOf = (id) => (['str', 'dex', 'int', 'wis', 'vit', 'allStats'].includes(id) ? 'main' : ['dmgPct', 'matk', 'patk', 'atkSpd', 'crit', 'finalDmg', 'bossDmg', 'lifeSteal', 'spellPct'].includes(id) ? 'atk' : ['maxHp', 'maxMp', 'armorPct', 'hpRegen', 'mpRegen', 'dmgReduce'].includes(id) ? 'def' : 'util');
+const AFF_ORDER = Object.keys(AFFIXES);
 const shardEntries = (st) => [...st.inv, ...vault().items].filter((x) => x?.shard).flatMap((x) => shardVals(x).map((v, i) => ({ key: `${x.uid}|${i}`, uid: x.uid, vi: i, shard: { id: x.shard.id, v, great: !!x.shard.great } })));
 const pullCost = (g) => 100 * ((BASES[g]?.grade || 0) + 1) ** 2;
 // 건물 창 칸 나눔 표시 (town()의 'one' 모드에서 칸으로 나눈다)
@@ -250,7 +254,7 @@ export class Windows {
     let h = `<img class="bigico" src="${isBook(it) ? skillIcon(it.book) : itemIcon(it)}" alt="" /><div class="nm" style="color:${itemColor(it)}">${esc(itemName(it))}</div>`;
     if (isBook(it)) {
       const sk = SKILLS[it.book];
-      const gr = skillGrade(sk), qn = QUALITY[sk.q || 2], awk = `${BOOK_TIERS[sk.tier].name} 스킬북 · ${gradeName(gr)} · <span style="color:${qn.color}">${qn.name}</span>`;
+      const gr = skillGrade(sk), qn = QUALITY[sk.q || 2], awk = `${BOOK_TIERS[skillChasu(sk)].name} 스킬북 · ${gradeName(gr)} · <span style="color:${qn.color}">${qn.name}</span>`;
       h += `<div class="sub">${awk} · MP ${mpCost(st, it.book, skillValues(it.book, 1, [])).toLocaleString()} · 재사용 ${sk.cd}초</div><div>${sk.desc.replace(/\s*\(근접 무기\)/, '')}</div>${skillTraits(sk).map((x) => `<div class="aff" style="color:#9fd0ff">${x}</div>`).join('')}${mixFxOf(sk.lines || Object.keys(sk.req || {})).map((f) => `<div class="aff" style="color:#e0b0ff">혼합 효과 · ${f.name}: ${f.text}</div>`).join('')}`;
       if (gr) { const SN = { str: '힘', dex: '민첩', int: '지능', wis: '정신', vit: '체력' }; const a = awakenOk(st, sk); const lab = sk.awaken === 4 ? `4차 각성 · 갈래에 ${SN[sk.line]}` : `${gr}차 각성 필요`; h += `<div class="aff" style="color:${a.ok ? '#7fe07a' : '#ff8a7a'}">${lab}${a.ok || a.why === lab ? '' : ` — ${a.why}`}</div>`; } // v0.49.27 같은 말이 두 번 나오지 않게
       if (sk.needs) { const bad = this.w.weaponWhy?.(sk); h += `<div class="aff" style="color:${bad ? '#ff8a7a' : '#d8c8a0'}">무기: ${NEED_NAMES[sk.needs]}</div>`; } // v0.50
@@ -436,14 +440,34 @@ export class Windows {
             `<h3>지친 용병 <span class="cnt">${tired.length}</span></h3>` + (tired.map((m) => mercRow(m, sta(m))).join('') || '<div class="note">없음</div>')];
         }
         // 내 용병: 오른쪽 목록에서 고르면 왼쪽에 상태 · 장비 · 각성 · 내보내기
-        if (!t.mercs.some((m) => m.id === this.innSel)) this.innSel = t.mercs[0]?.id;
+        //  v0.52.9 정렬 · 거르기 · 잠금 · 일괄 각성 · 여러 명 내보내기
         const stateOf = (m) => { const lf = m.job ? Math.max(0, m.job.until - now) : 0, where = m.work && t.plots[m.work] ? BUILDINGS[t.plots[m.work].type].name : ''; return m.job ? (lf > 0 ? `${ZONES.find((z) => z.id === m.job.zone)?.name || ''} 파견 · ${Math.ceil(lf / 60000)}분` : '돌아옴') : m.rest ? '여관에서 쉬는 중' : m.tired ? '지쳐서 쉬는 중' : where ? `${where}에서 일함` : '쉬는 중'; };
-        const R = `<h3>내 용병 <span class="cnt">${t.mercs.length} / ${slots}</span></h3>` + t.mercs.map((m) => `<div class="row mrow pick${m.id === this.innSel ? ' on' : ''}" data-innsel="${m.id}">${this.mercLine(m)}<div class="note" style="min-width:6.5em">${stateOf(m)}</div></div>`).join('');
+        const ms = (this.mSort ||= { k: 'grade', d: -1, f: 'all', g: -1 });
+        const SK = { grade: '등급', lv: '레벨', aw: '각성', pow: '전투력', name: '이름' }, FL = { all: '전체', work: '배치', idle: '미배치', lock: '잠금' };
+        const key = { grade: (m) => (m.grade || 0) * 1e4 + (m.aw || 0) * 100 + m.lv, lv: (m) => (m.aw || 0) * 100 + m.lv, aw: (m) => (m.aw || 0) * 100 + m.lv, pow: mercPow, name: null }[ms.k];
+        let list = t.mercs.filter((m) => (ms.g < 0 || (m.grade || 0) === ms.g) && (ms.f === 'all' || (ms.f === 'work' ? !!(m.work || m.job) : ms.f === 'idle' ? !(m.work || m.job) : !!m.lock)));
+        list = list.map((m, i) => [m, i]).sort(([a, i], [c, j]) => (key ? (key(a) - key(c)) * ms.d : String(a.name).localeCompare(String(c.name), 'ko') * ms.d || ((c.grade || 0) - (a.grade || 0))) || i - j).map(([m]) => m);
+        const pick = (this.mPick ||= null), multi = Array.isArray(pick);
+        const bar = `<div class="btns" style="flex-wrap:wrap;margin:0 0 4px">${Object.entries(SK).map(([k, n]) => `<button class="btn${ms.k === k ? ' on' : ''}" data-msort="${k}">${n}${ms.k === k ? (ms.d < 0 ? ' ▼' : ' ▲') : ''}</button>`).join('')}</div>
+          <div class="btns" style="flex-wrap:wrap;margin:0 0 4px">${Object.entries(FL).map(([k, n]) => `<button class="btn${ms.f === k ? ' on' : ''}" data-mfilt="${k}">${n}</button>`).join('')}<button class="btn${ms.g >= 0 ? ' on' : ''}" data-mgrade="1" ${ms.g >= 0 ? `style="color:${GRADES[ms.g].color}"` : ''}>${ms.g >= 0 ? GRADES[ms.g].name : '모든 등급'}</button></div>`;
+        const R = `<h3>내 용병 <span class="cnt">${list.length === t.mercs.length ? '' : `${list.length} · `}${t.mercs.length} / ${slots}</span></h3>${bar}` + list.map((m) => { const on = multi ? pick.includes(m.id) : m.id === this.innSel, no = multi && !canDismiss(m);
+          return `<div class="row mrow pick${on ? ' on' : ''}" data-innsel="${m.id}" style="${no ? 'opacity:.45' : ''}">${this.mercLine(m)}<div class="note" style="min-width:6.5em">${m.lock ? '<b style="color:#ffd84a">잠금</b> · ' : ''}${stateOf(m)}<br>전투력 ${mercPow(m)}</div></div>`; }).join('');
+        const AT = awakenTargets(st);
+        const bulk = `<div class="btns" style="margin-top:8px;flex-wrap:wrap"><button class="btn gold" data-mawkall="1" ${AT.ok.length ? '' : 'disabled'}>일괄 각성 ${AT.ok.length ? `${AT.ok.length}명 · ${AT.cost.toLocaleString()}G` : ''}</button><button class="btn${multi ? ' on' : ''}" data-mmulti="1">여러 명 내보내기</button></div>`;
+        if (multi) {
+          const sel = t.mercs.filter((m) => pick.includes(m.id) && canDismiss(m)), wage = sel.reduce((a, m) => a + mercWage(m), 0);
+          const byG = GRADES.map((g, i) => { const ids = t.mercs.filter((m) => (m.grade || 0) === i && canDismiss(m)).map((m) => m.id), n = ids.length; return n ? `<button class="btn${ids.every((id) => pick.includes(id)) ? ' on' : ''}" data-mpickg="${i}" style="color:${g.color}">${g.name} ${n}</button>` : ''; }).join('');
+          const L = `<h3>여러 명 내보내기 <span class="cnt">${sel.length}</span></h3><div class="btns" style="flex-wrap:wrap">${byG}<button class="btn" data-mpickg="-1">비우기</button></div>
+            <div class="kv" style="margin-top:6px"><span>고른 용병</span><b>${sel.length}명</b>${GRADES.map((g, i) => { const n = sel.filter((m) => (m.grade || 0) === i).length; return n ? `<span style="color:${g.color}">${g.name}</span><b>${n}명</b>` : ''; }).join('')}<span>줄어드는 하루 품삯</span><b class="goldTxt">${wage.toLocaleString()} G</b><span>빼는 용병</span><b>잠금 · 일하는 중 · 파견 중</b></div>
+            <div class="btns forgeGo"><button class="btn danger big" data-mfiremany="1" ${sel.length ? '' : 'disabled'}>내보내기 ${sel.length}명</button><button class="btn" data-mmulti="0">그만</button></div>`;
+          return [L, R];
+        }
+        if (!t.mercs.some((m) => m.id === this.innSel)) this.innSel = list[0]?.id || t.mercs[0]?.id;
         const m = t.mercs.find((x) => x.id === this.innSel);
-        if (!m) return ['<h3>내 용병</h3><div class="note">없음</div>', R];
+        if (!m) return ['<h3>내 용병</h3><div class="note">없음</div>' + bulk, R];
         const lf = m.job ? Math.max(0, m.job.until - now) : 0;
-        let L = `<h3>${esc(m.name)}</h3><div class="row mrow">${this.mercLine(m)}</div><div class="kv"><span>상태</span><b>${stateOf(m)}</b><span>체력</span><b>${Math.floor(m.sta)} / ${staMax(m)}</b><span>하루 품삯</span><b class="goldTxt">${mercWage(m).toLocaleString()} G</b>${m.gear ? `<span>장비</span><b>${m.gear.ilvl}</b>` : ''}</div>${m.job && lf > 0 ? gauge(m.job.from, m.job.until, 1800000, '#ffc860') : ''}`;
-        L += `<div class="btns forgeGo">${m.job && lf <= 0 ? `<button class="btn gold" data-claim="${m.id}">전리품</button>` : ''}${m.lv >= MERC.lvMax && (m.aw || 0) < MERC.awMax ? `<button class="btn gold" data-mawk="${m.id}" ${st.gold < awakenCost(m) ? 'disabled' : ''}>각성 ${awakenCost(m).toLocaleString()}G</button>` : ''}${!m.job ? `<button class="btn" data-mgear="${m.id}">장비</button><button class="btn danger" data-mfire="${m.id}">내보내기</button>` : ''}</div>`;
+        let L = `<h3>${esc(m.name)}</h3><div class="row mrow">${this.mercLine(m)}</div><div class="kv"><span>상태</span><b>${stateOf(m)}</b><span>전투력</span><b>${mercPow(m)}</b><span>체력</span><b>${Math.floor(m.sta)} / ${staMax(m)}</b><span>하루 품삯</span><b class="goldTxt">${mercWage(m).toLocaleString()} G</b>${m.gear ? `<span>장비</span><b>${m.gear.ilvl}</b>` : ''}</div>${m.job && lf > 0 ? gauge(m.job.from, m.job.until, 1800000, '#ffc860') : ''}`;
+        L += `<div class="btns forgeGo">${m.job && lf <= 0 ? `<button class="btn gold" data-claim="${m.id}">전리품</button>` : ''}${m.lv >= MERC.lvMax && (m.aw || 0) < MERC.awMax ? `<button class="btn gold" data-mawk="${m.id}" ${st.gold < awakenCost(m) ? 'disabled' : ''}>각성 ${awakenCost(m).toLocaleString()}G</button>` : ''}<button class="btn${m.lock ? ' on' : ''}" data-mlock="${m.id}">${m.lock ? '잠금 풀기' : '잠금'}</button>${!m.job ? `<button class="btn" data-mgear="${m.id}">장비</button>${m.lock ? '' : `<button class="btn danger" data-mfire="${m.id}">내보내기</button>`}` : ''}</div>` + bulk;
         return [L, R]; });
       case 'guild': { const Q0 = this.guildParts(b), busy = t.mercs.some((m) => m.job) || !!Q0.reps; // v0.45.7 파견 중 · 반복이 없으면 현황 탭을 숨긴다
         if (!busy && this.bTab?.guild === 'now') this.bTab.guild = 'send';
@@ -573,12 +597,14 @@ export class Windows {
     const cur = list.find((x) => x[0] === this.shardTarget);
     if (!cur) return [`<h3>제련</h3><div class="forgeSlot empty"></div>`, right];
     const [, it, where] = cur, max = lockMax(smith.lv), Lk = this.shardLocks || [];
-    const shards = shardEntries(st);
+    const allSh = shardEntries(st), cat = SG_CAT[this.sgCat] ? this.sgCat : 'all';
+    const shards = allSh.filter((x) => cat === 'all' || sgCatOf(x.shard.id) === cat).sort((a, b) => AFF_ORDER.indexOf(a.shard.id) - AFF_ORDER.indexOf(b.shard.id) || (!!a.shard.great - !!b.shard.great) || b.shard.v - a.shard.v);
     if (!shards.some((x) => x.key === this.shardSel)) this.shardSel = null;
     const sh = shards.find((x) => x.key === this.shardSel)?.shard;
+    const catBar = `<div class="vcats" style="margin:0 0 3px;gap:3px">${Object.entries(SG_CAT).map(([k, n]) => `<button class="btn${cat === k ? ' on' : ''}" data-sgcat="${k}" style="padding:1px 6px;min-height:0;font-size:calc(var(--u) * 0.62)">${n}${k === 'all' ? '' : ` ${allSh.filter((x) => sgCatOf(x.shard.id) === k).length}`}</button>`).join('')}</div>`;
     let L = `<div class="forgeTop"><div class="cell forgeSlot${rar(it)}">${ico(it)}</div><div><div class="nm" style="color:${itemColor(it)}">${esc(itemName(it))}</div><div class="note">${where} · 잠금 ${Lk.length} / ${max}</div></div></div>`;
     L += `<div class="refCols"><div><div class="note">잠글 옵션</div>${it.affixes.map((a, k) => { const on = Lk.includes(k); return `<button class="btn affBtn ${on ? 'on' : ''}" data-slock="${k}" ${!on && Lk.length >= max ? 'disabled' : ''}>${on ? '<b>잠금</b> ' : ''}${affixText(a)}</button>`; }).join('')}</div>`;
-    L += `<div><div class="note">부여할 능력 <span class="cnt">${shards.length}</span></div><div class="shList">${shards.map((x) => { const okk = canApply(it, x.shard, Lk).ok && shardGrade(x.shard.id, x.shard.v, x.shard.great) <= useGrade(st); return `<button class="btn affBtn ${x.key === this.shardSel ? 'on' : ''}" data-shard="${x.key}" style="color:${x.shard.great ? '#ffb84a' : '#c58cff'};${okk ? '' : 'opacity:.4'}">${x.shard.great ? '탁월 ' : ''}${affixText(x.shard)}</button>`; }).join('') || '<div class="note">파편 없음</div>'}</div></div></div>`;
+    L += `<div><div class="note">부여할 능력 <span class="cnt">${shards.length}</span></div>${catBar}<div class="shList">${shards.map((x) => { const okk = canApply(it, x.shard, Lk).ok && shardGrade(x.shard.id, x.shard.v, x.shard.great) <= useGrade(st); return `<button class="btn affBtn ${x.key === this.shardSel ? 'on' : ''}" data-shard="${x.key}" style="color:${x.shard.great ? '#ffb84a' : '#c58cff'};${okk ? '' : 'opacity:.4'}">${x.shard.great ? '탁월 ' : ''}${affixText(x.shard)}</button>`; }).join('') || '<div class="note">파편 없음</div>'}</div></div></div>`;
     if (sh) { const c = shardCost(it), sg = shardGrade(sh.id, sh.v, sh.great), ok = sg > useGrade(st) ? { ok: false, why: `${sgName(sg)} 등급은 아직 쓸 수 없습니다` } : canApply(it, sh, Lk); L += `<div class="btns forgeGo"><button class="btn gold big" data-sapply="1" ${!ok.ok || st.gold < c.gold || t.ore < c.ore ? 'disabled' : ''}>${ok.ok ? `제련 · ${c.gold.toLocaleString()} G · 강화석 ${c.ore}` : ok.why}</button></div>`; }
     return [L, right];
   }
@@ -813,7 +839,7 @@ export class Windows {
     const st = this.w.st;
     const all = Object.keys(st.skills).filter((id) => SKILLS[id]), line = this.skillLine || 'all';
     const lineOf = (sk) => { const ks = sk.lines || Object.keys(sk.req || {}); return ks.length >= 2 ? 'mix' : ks[0] || 'str'; };
-    const cOf = (sk) => sk.chasu || Math.max(1, Math.min(5, (sk.tier || 1) - 1));
+    const cOf = skillChasu;
     const RO = { hunt: 0, boss: 1, util: 2 };
     const ids = (line === 'all' ? all : all.filter((id) => lineOf(SKILLS[id]) === line))
       .sort((x, y) => { const a = SKILLS[x], b = SKILLS[y]; return cOf(a) - cOf(b) || (RO[a.role] ?? 3) - (RO[b.role] ?? 3) || (b.q || 2) - (a.q || 2) || a.name.localeCompare(b.name); });
@@ -899,11 +925,16 @@ export class Windows {
       <h3 style="margin-top:8px">규칙</h3><div class="kv">${W.muts.map((id) => `<span>${MUTS_[id].name}</span><b>${MUTS_[id].text}</b>`).join('')}<span>${RAID_RULES[W.rule].name}</span><b>${RAID_RULES[W.rule].text}</b></div>
       <h3 style="margin-top:8px">등급 ${G.name}</h3><div class="kv"><span>보스 체력 · 공격</span><b>×${G.hp}</b><span>제한 시간</span><b>${RAID.limit / 60}분 · 부활 없음</b><span>보상</span><b>원정 문장 ${G.emb} · 군주 상자</b><span>이번 주 보상</span><b>${Math.max(0, RAID.claims - rd.claims)} / ${RAID.claims}</b><span>원정 문장</span><b>${emb}</b></div>
       <div class="btns" style="margin-top:8px"><button class="plate gold" data-raidgo="${g}">도전</button></div>`;
-    const rows = RAID_GRADES.map((x, i) => `<div class="row pick${i === g ? ' on' : ''}" data-raidg="${i}"><div class="grow"><b>등급 ${x.name}</b> <span class="note">×${x.hp}</span></div><span class="note">${rd.best[i] ? fmtTime(rd.best[i]) : '-'}</span></div>`).join('');
-    const rk = this.raidRank?.[`${W.wk}|${g}`];
-    const rank = rk ? (rk.length ? rk.slice(0, 10).map((r, i) => `<div class="row"><b style="width:2em">${i + 1}</b><div class="grow">${esc(r.name)}</div><span class="note">${fmtTime(r.t)}</span></div>`).join('') : '<div class="note">기록 없음</div>') : '<div class="note">불러오는 중</div>';
-    if (!rk && this.w.cloud !== false) this.loadRaidRank?.(W.wk, g);
-    return `<div class="cols"><div class="frame detail" style="flex:1.1">${L}</div><div class="frame" style="flex:1"><h3>등급</h3>${rows}<h3 style="margin-top:8px">이번 주 순위 · 등급 ${G.name}</h3>${rank}</div></div>`;
+    // v0.52.9 이번 주 · 지난주 순위 (내 순위는 50위 밖이어도) · 내 기록 = 이번 주 / 지난주 / 최고
+    const prev = this.raidPrevWk === true, wk = prev ? prevWeekKey(W.wk) : W.wk, pb = st.raidPrev?.wk === wk ? st.raidPrev.best : {};
+    const mine = (i) => (prev ? pb[i] : rd.best[i]);
+    const rows = RAID_GRADES.map((x, i) => `<div class="row pick${i === g ? ' on' : ''}" data-raidg="${i}"><div class="grow"><b>등급 ${x.name}</b> <span class="note">×${x.hp}</span></div><span class="note">${mine(i) ? fmtTime(mine(i)) : '-'}</span><span class="note" style="width:4.2em;text-align:right">최고 ${st.raidAll?.[i] ? fmtTime(st.raidAll[i]) : '-'}</span></div>`).join('');
+    const rk = this.raidRank?.[`${wk}|${g}`], rl = rk?.list;
+    const myRow = rk?.me ? `<div class="row on"><b style="width:2em">${rk.me.r}</b><div class="grow">${esc(st.nick || '나')}</div><span class="note">${fmtTime(rk.me.t)}</span></div>` : '';
+    const rank = rl ? (rl.length ? rl.slice(0, 10).map((r, i) => `<div class="row"><b style="width:2em">${i + 1}</b><div class="grow">${esc(r.name)}</div><span class="note">${fmtTime(r.t)}</span></div>`).join('') + (rk.me && rk.me.r > 10 ? myRow : '') : '<div class="note">기록 없음</div>') : '<div class="note">불러오는 중</div>';
+    if (!rk && this.w.cloud !== false) this.loadRaidRank?.(wk, g);
+    const wkTabs = `<div class="btns" style="margin:0 0 4px"><button class="btn${prev ? '' : ' on'}" data-raidwk="0">이번 주</button><button class="btn${prev ? ' on' : ''}" data-raidwk="1">지난주</button></div>`;
+    return `<div class="cols"><div class="frame detail" style="flex:1.1">${L}</div><div class="frame" style="flex:1">${wkTabs}<h3>등급</h3>${rows}<h3 style="margin-top:8px">${prev ? '지난주' : '이번 주'} 순위 · 등급 ${G.name}</h3>${rank}</div></div>`;
   }
 
   char() {
@@ -1230,11 +1261,26 @@ export class Windows {
       if (k === 'dex') return this.dex();
       if (k === 'shard') {
         // 오른쪽: 가진 파편 (옵션마다 한 줄, 가방 · 창고)
-        const stacks = [...st.inv, ...vault().items].filter((x) => x?.shard);
+        // v0.52.9 능력치 묶음 탭 · 정렬 (기본 = 옵션 순서 → 일반 · 탁월, 개수, 최고 등급) · 가루 자동 갈기
+        const catOf = sgCatOf, AO = AFF_ORDER, cat = SG_CAT[this.sgCat] ? this.sgCat : 'all', srt = this.sgSort || 'base';
+        const topG = (x) => Math.max(...shardVals(x).map((v) => shardGrade(x.shard.id, v, !!x.shard.great)));
+        const allSt = [...st.inv, ...vault().items].filter((x) => x?.shard);
+        const stacks = allSt.filter((x) => cat === 'all' || catOf(x.shard.id) === cat).map((x, i) => [x, i]).sort(([a, i], [b, j]) => (srt === 'n' ? shardVals(b).length - shardVals(a).length : srt === 'g' ? topG(b) - topG(a) : 0) || (AO.indexOf(a.shard.id) - AO.indexOf(b.shard.id)) || (!!a.shard.great - !!b.shard.great) || i - j).map(([x]) => x);
         if (!stacks.some((x) => x.uid === this.sgSel)) { this.sgSel = stacks[0]?.uid ?? null; this.sgPick = []; }
+        const da = dustAutoOn(st), sbtn = (k, n, on, attr) => `<button class="btn${on ? ' on' : ''}" ${attr}="${k}" style="padding:1px 8px;min-height:0;font-size:calc(var(--u) * 0.68)">${n}</button>`;
+        const sgBar = `<div class="vcats" style="margin:0 0 3px;gap:3px">${Object.entries(SG_CAT).map(([k, n]) => sbtn(k, `${n}${k === 'all' ? '' : ` ${allSt.filter((x) => catOf(x.shard.id) === k).length}`}`, cat === k, 'data-sgcat')).join('')}</div>
+          <div class="vcats" style="margin:0 0 4px;gap:3px">${[['base', '기본'], ['n', '개수'], ['g', '등급']].map(([k, n]) => sbtn(k, n, srt === k, 'data-sgsort')).join('')}${sbtn('1', da ? '자동 갈기 켜짐' : '자동 갈기', this.sgAuto || da, 'data-sgauto')}</div>`;
         // v0.49.89 오른쪽: 가방처럼 칸으로 — 옵션 이름 · 개수만 (값은 누르면 왼쪽에)
-        const R = `<h3>파편 <span class="cnt">${stacks.reduce((a, x) => a + shardVals(x).length, 0)}</span></h3><div class="grid fGrid">` + (stacks.map((x) => { const gr = !!x.shard.great;
+        const R = `<h3>파편 <span class="cnt">${stacks.reduce((a, x) => a + shardVals(x).length, 0)}</span></h3>${sgBar}<div class="grid fGrid">` + (stacks.map((x) => { const gr = !!x.shard.great;
           return `<div class="cell${x.uid === this.sgSel ? ' sel' : ''}${gr ? ' r-hero' : ''}" data-sgsel="${x.uid}" title="${esc(shardName(x.shard.id))}">${ico(x)}<span class="ctag" style="white-space:normal;font-size:calc(var(--u) * 0.62);line-height:1.15;background:rgba(10,6,14,.78);padding:1px 0;border-radius:0 0 4px 4px${gr ? ';color:#ffb84a' : ''}">${esc(shardName(x.shard.id))}</span><span class="q" style="top:1px;bottom:auto">${shardVals(x).length}</span></div>`; }).join('') || '<div class="note">파편 없음</div>') + '</div>';
+        if (this.sgAuto) {
+          const A = st.dustAuto || { g: {} }, gs = Array.from({ length: 5 }, (_, g) => g);
+          const L = `<h3>가루 자동 갈기 ${da ? '<b style="color:#7fe07a">켜짐</b>' : '<span class="note">꺼짐</span>'}</h3><div class="note">얻는 파편</div>`
+            + gs.map((g) => `<div class="row"><div class="grow">${gtag(g)}${g === 4 ? ' <small class="note">이상</small>' : ''} <small class="note">가루 ${dustOf(g)}</small></div><button class="btn${A.g?.[g] ? '' : ' on'}" data-sgag="${g}|0">받기</button><button class="btn${A.g?.[g] ? ' on' : ''}" data-sgag="${g}|1">가루로</button></div>`).join('')
+            + `<div class="row"><div class="grow"><b style="color:#ffb84a">탁월</b> 파편 <small class="note">가루 2배</small></div><button class="btn${A.great ? '' : ' on'}" data-sgag="great|0">받기</button><button class="btn${A.great ? ' on' : ''}" data-sgag="great|1">가루로</button></div>`
+            + `<div class="kv tight" style="margin-top:6px"><span>지금까지</span><b>${(A.n || 0).toLocaleString()}개 · 가루 ${(A.made || 0).toLocaleString()}</b></div><div class="btns forgeGo"><button class="btn" data-sgauto="0">닫기</button></div>`;
+          return [L, R];
+        }
         const it = stacks.find((x) => x.uid === this.sgSel);
         if (!it) return [`<h3>파편</h3><div class="note">쓸 수 있는 등급 ${gtag(ug)}</div>`, R];
         const vs = shardVals(it), pk = (this.sgPick || []).filter((i) => vs[i] != null); this.sgPick = pk;
@@ -1467,15 +1513,25 @@ export class Windows {
       const R = `<h3>물건 <span class="cnt">${goods.length}</span></h3>` + goods.map((id) => { const b = BASES[id], desc = b.dmg ? `피해 ${b.dmg[0]}~${b.dmg[1]} · ${WEAPON_CLASSES[b.cls].name}` : b.armor ? `방어력 ${b.armor}${b.block ? ` · 막기 ${b.block * 100}%` : ''}` : b.restore ? (b.restore.hp ? `HP ${b.restore.hp}` : `MP ${b.restore.mp}`) : '';
         return `<div class="row shopRow pick${id === this.shopSel ? ' on' : ''}" data-shopsel="${id}"><div class="cell shopIco">${ico({ base: id, rarity: 'common' })}</div><div class="grow"><b>${b.name}</b><div class="note">${desc}</div></div><b class="goldTxt">${b.price.toLocaleString()}G</b></div>`; }).join('');
       const id = this.shopSel, b = BASES[id], qty = b.stack && b.type !== 'pet' ? [1, 5, 20] : [1];
-      const L = this.describe(makeItem(id, { rarity: 'common', ilvl: 1 }), null) + `<div class="btns forgeGo">${qty.map((q) => `<button class="btn gold" data-buy="${id}" data-q="${q}" ${st.gold < b.price * q ? 'disabled' : ''}>${q > 1 ? `×${q} ` : ''}${(b.price * q).toLocaleString()}G</button>`).join('')}</div>`;
+      const L = this.describe(makeItem(id, { rarity: 'common', ilvl: 1 }), null) + `<div class="btns forgeGo">${qty.map((q) => `<button class="btn gold buyBtn${st.gold < b.price * q ? ' short' : ''}" data-buy="${id}" data-q="${q}">${q > 1 ? `×${q} ` : ''}${(b.price * q).toLocaleString()}G</button>`).join('')}</div>`;
       return [L, R];
     });
   }
 
+  // v0.52.9 구매 반응: 성공 = 초록 빛 · 「구매 완료」가 떠오름, 실패 = 빨갛게 흔들림 · 까닭 (다시 그린 뒤 같은 단추를 찾아 붙인다)
+  buyFx(sel, ok, text) {
+    const el = this.el?.querySelector(sel); if (!el) return;
+    if (!ok) { el.classList.remove('buyNo'); void el.offsetWidth; el.classList.add('buyNo'); setTimeout(() => el.classList.remove('buyNo'), 450); }
+    // 빛 · 글은 창 밖 층에 (사고 나면 금화가 바뀌어 창을 다시 그려도 지워지지 않게)
+    const r = el.getBoundingClientRect(), fx = document.createElement('div');
+    fx.className = 'buyFxBox' + (ok ? '' : ' no'); Object.assign(fx.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    fx.innerHTML = `<i></i><span class="buyFloat${ok ? '' : ' no'}">${esc(text)}</span>`; document.body.appendChild(fx);
+    setTimeout(() => fx.remove(), 1150);
+  }
   loadRaidRank(wk, g) {
     const k = `${wk}|${g}`; (this.raidRank ||= {}); if (this.raidRank[k] !== undefined || this.raidLoading?.[k]) return;
     (this.raidLoading ||= {})[k] = true;
-    cloud.raidList(wk, g).then((list) => { this.raidRank[k] = list || []; this.raidLoading[k] = false; if (this.kind === 'raid') this.render(); });
+    cloud.raidList(wk, g, this.w.st).then((r) => { this.raidRank[k] = r || { list: [], me: null }; this.raidLoading[k] = false; if (this.kind === 'raid') this.render(); });
   }
   // v0.49.73 약초 납품 의뢰: 왼쪽 = 오늘의 납품 | 오른쪽 = 가진 약초
   herbOrderTab(st) {
@@ -1524,7 +1580,7 @@ export class Windows {
     const desc = g.title ? `<div class="nm">칭호 「${lordName(g.title)}」</div><div class="note">이름 옆에 보입니다</div>` : `<div class="nm">${BASES[g.id].name}</div><div>${BASES[g.id].text || ''}</div>`;
     const L = `<div class="forgeTop"><div class="cell forgeSlot">${g.title ? `<img src="${itemIcon({ base: 'raid_emblem' })}" alt="" />` : ico({ base: g.id, rarity: 'common' })}</div><div>${desc}</div></div>
       <div class="kv"><span>값</span><b>원정 문장 ${price}</b><span>가진 문장</span><b>${emb}</b></div>${why ? `<div class="bad">${why}</div>` : ''}
-      <div class="btns forgeGo"><button class="btn gold big" data-rbuy="${g.id}" ${can ? '' : 'disabled'}>사기</button></div>`;
+      <div class="btns forgeGo"><button class="btn gold big buyBtn${can ? '' : ' short'}" data-rbuy="${g.id}" data-why="${esc(why)}">사기</button></div>`;
     return [L, R];
   }
 
@@ -1669,12 +1725,14 @@ export class Windows {
     on('[data-con]', (el) => { const r = censerSet(st, this.censerSlot || 0, el.dataset.con); if (!r.ok) { w.ui.toast(r.why); audio.play('error'); } else audio.play('buff'); this.render(); });
     on('[data-coff]', (el) => { censerSet(st, Number(el.dataset.coff), null); audio.play('click'); this.render(); });
     on('[data-rshop]', (el) => { this.rshopSel = el.dataset.rshop; audio.play('click'); this.render(); });
-    ask('[data-rbuy]', (el) => { const g = RAID_SHOP.find((x) => x.id === el.dataset.rbuy); return g ? ['원정 상점', `${g.title ? `칭호 「${lordName(g.title)}」` : BASES[g.id].name}을(를) 원정 문장 ${shopPrice(g, st)}에 삽니다`, '사기'] : null; }, (el) => {
+    on('[data-rbuy].short', (el) => { audio.play('error'); this.buyFx(`[data-rbuy="${el.dataset.rbuy}"]`, false, el.dataset.why || '살 수 없습니다'); });
+    ask('[data-rbuy]:not(.short)', (el) => { const g = RAID_SHOP.find((x) => x.id === el.dataset.rbuy); return g ? ['원정 상점', `${g.title ? `칭호 「${lordName(g.title)}」` : BASES[g.id].name}을(를) 원정 문장 ${shopPrice(g, st)}에 삽니다`, '사기'] : null; }, (el) => {
       const g = RAID_SHOP.find((x) => x.id === el.dataset.rbuy), rd = raidOf(st), price = shopPrice(g, st);
-      if (!g || resCount(st, 'raid_emblem') < price) return;
-      if (g.once) { if ((st.raidTitles ||= []).includes(g.title) || !(st.raidLords || {})[g.title]) return; st.raidTitles.push(g.title); st.raidTitle = g.title; }
-      else { if (g.lim - shopBought(rd, g) <= 0) return; const it = g.id.startsWith('box_') ? w.makeRaidBox(g.id, 2) : makeItem(g.id, { qty: 1 }, st); if (!addItem(st, it)) { w.ui.toast('가방이 가득 찼습니다'); return; } rd.buys[g.id] = (rd.buys[g.id] || 0) + 1; }
-      resTake(st, 'raid_emblem', price); audio.play('coin'); w.ui.dirty(); this.render();
+      const sel = `[data-rbuy="${el.dataset.rbuy}"]`, no = (m) => { audio.play('error'); this.buyFx(sel, false, m); };
+      if (!g || resCount(st, 'raid_emblem') < price) return no('원정 문장이 모자랍니다');
+      if (g.once) { if ((st.raidTitles ||= []).includes(g.title) || !(st.raidLords || {})[g.title]) return no('살 수 없습니다'); st.raidTitles.push(g.title); st.raidTitle = g.title; }
+      else { if (g.lim - shopBought(rd, g) <= 0) return no('이번 주에 다 샀습니다'); const it = g.id.startsWith('box_') ? w.makeRaidBox(g.id, 2) : makeItem(g.id, { qty: 1 }, st); if (!addItem(st, it)) { w.ui.toast('가방이 가득 찼습니다'); return no('가방이 가득 찼습니다'); } rd.buys[g.id] = (rd.buys[g.id] || 0) + 1; }
+      resTake(st, 'raid_emblem', price); audio.play('coin'); w.ui.dirty(); this.render(); this.buyFx(sel, true, '구매 완료');
     });
     on('[data-whet]', () => { this.useWhet = !this.useWhet; audio.play('click'); this.render(); });
     on('[data-whet2]', () => { this.useWhet2 = !this.useWhet2; audio.play('click'); this.render(); });
@@ -1704,21 +1762,22 @@ export class Windows {
     ask('[data-teng]', (el) => ['각인 새기기', `${lordName(el.dataset.teng.split('|')[1])}: ${ENGRAVE[el.dataset.teng.split('|')[1]].text}`, '새기기'], (el) => { const [k, L] = el.dataset.teng.split('|'); tuneDone(engrave(st, gearAt(st, k), L), k, '각인을 새겼습니다'); });
     ask('[data-tstone]', () => ['각인석', '각인석을 이 장비에 새깁니다', '새기기'], (el) => { const [k, u] = el.dataset.tstone.split('|'); tuneDone(engrave(st, gearAt(st, k), null, Number(u)), k, '각인을 새겼습니다'); });
     ask('[data-tengx]', () => ['각인 추출', '각인을 떼어 각인석으로 만듭니다', '추출'], (el) => { const k = el.dataset.tengx; tuneDone(extractEngrave(st, gearAt(st, k)), k, '각인석을 얻었습니다'); });
+    on('[data-raidwk]', (el) => { this.raidPrevWk = el.dataset.raidwk === '1'; audio.play('click'); this.render(); });
     on('[data-raidg]', (el) => { this.raidG = Number(el.dataset.raidg); audio.play('click'); this.render(); });
     on('[data-raidgo]', (el) => { const g = Number(el.dataset.raidgo); this.close(); w.enterRaid(g); });
     on('[data-horde]', () => { if (this.townMode !== 'build') return; this.close(); w.enterHorde(); });
     on('[data-skassign]', () => { this.skAssign = this.skAssign ? null : this.skillSel; audio.play('click'); this.render(); });
     on('[data-skline]', (el) => { this.skillLine = el.dataset.skline; this.skAssign = null; audio.play('click'); this.render(); });
     on('[data-buy]', (el) => {
-      const id = el.dataset.buy, q = Number(el.dataset.q), b = BASES[id];
-      if (st.gold < b.price * q) return;
+      const id = el.dataset.buy, q = Number(el.dataset.q), b = BASES[id], sel = `[data-buy="${id}"][data-q="${q}"]`;
+      if (st.gold < b.price * q) { audio.play('error'); this.buyFx(sel, false, '금화가 모자랍니다'); return; }
       const it = makeItem(id, { rarity: 'common', ilvl: 1, qty: q }, st);
-      if (!addItem(st, it)) { w.ui.toast('가방이 가득 찼습니다'); audio.play('error'); return; }
+      if (!addItem(st, it)) { w.ui.toast('가방이 가득 찼습니다'); audio.play('error'); this.buyFx(sel, false, '가방이 가득 찼습니다'); return; }
       st.gold -= b.price * q;
       audio.play('coin');
       w.ui.toast(`${b.name}${q > 1 ? ` ×${q}` : ''} 구매`);
       w.ui.dirty();
-      this.render();
+      this.render(); this.buyFx(sel, true, '구매 완료');
     });
     on('[data-autoboss]', (el) => { st.settings.autoBoss = el.dataset.autoboss === '1'; audio.play('click'); this.render(); });
     on('[data-pot]', (el) => { st.settings.autoPotion = Number(el.dataset.pot); audio.play('click'); this.render(); });
@@ -1812,7 +1871,16 @@ export class Windows {
       const r = salvageEverywhere(st, [el.dataset.salvevery]); audio.play('coin'); w.ui.dirty(); this.render(); salvReport(r.rs); });
     on('[data-stab]', (el) => { const [k, v] = el.dataset.stab.split('|'); (this.bTab ||= {})[k] = v; audio.play('click'); this.render(); });
     on('[data-labsel]', (el) => { this.labSel = el.dataset.labsel; audio.play('click'); this.render(); });
-    on('[data-innsel]', (el) => { this.innSel = el.dataset.innsel; audio.play('click'); this.render(); });
+    on('[data-innsel]', (el) => { const id = el.dataset.innsel; if (Array.isArray(this.mPick)) { const m = mercById(st, id); if (m && canDismiss(m)) { const i = this.mPick.indexOf(id); if (i < 0) this.mPick.push(id); else this.mPick.splice(i, 1); } } else this.innSel = id; audio.play('click'); this.render(); });
+    // v0.52.9 용병 정렬 · 거르기 · 잠금 · 일괄 각성 · 여러 명 내보내기
+    on('[data-msort]', (el) => { const ms = (this.mSort ||= { k: 'grade', d: -1, f: 'all', g: -1 }), k = el.dataset.msort; if (ms.k === k) ms.d = -ms.d; else { ms.k = k; ms.d = k === 'name' ? 1 : -1; } audio.play('click'); this.render(); });
+    on('[data-mfilt]', (el) => { (this.mSort ||= { k: 'grade', d: -1, f: 'all', g: -1 }).f = el.dataset.mfilt; audio.play('click'); this.render(); });
+    on('[data-mgrade]', () => { const ms = (this.mSort ||= { k: 'grade', d: -1, f: 'all', g: -1 }); ms.g = ms.g + 1 >= GRADES.length ? -1 : ms.g + 1; audio.play('click'); this.render(); });
+    on('[data-mlock]', (el) => { const m = mercById(st, el.dataset.mlock); if (m) { m.lock = !m.lock; if (!m.lock) delete m.lock; } audio.play('click'); w.ui.dirty(); this.render(); });
+    on('[data-mmulti]', (el) => { this.mPick = el.dataset.mmulti === '0' || Array.isArray(this.mPick) ? null : []; audio.play('click'); this.render(); });
+    on('[data-mpickg]', (el) => { const g = Number(el.dataset.mpickg); if (g < 0) this.mPick = []; else { const ids = townOf(st).mercs.filter((m) => (m.grade || 0) === g && canDismiss(m)).map((m) => m.id); const all = ids.every((id) => this.mPick.includes(id)); this.mPick = all ? this.mPick.filter((id) => !ids.includes(id)) : [...new Set([...this.mPick, ...ids])]; } audio.play('click'); this.render(); });
+    ask('[data-mawkall]', () => { const T = awakenTargets(st); const names = T.ok.slice(0, 8).map((m) => `${m.name} (각성 ${(m.aw || 0)} → ${(m.aw || 0) + 1})`).join('\n'); return ['일괄 각성', `${T.ok.length}명 · ${T.cost.toLocaleString()}G\n${names}${T.ok.length > 8 ? `\n… 외 ${T.ok.length - 8}명` : ''}${T.all.length > T.ok.length ? `\n금화가 모자라 ${T.all.length - T.ok.length}명은 빠집니다` : ''}\n잠금 · 파견 중인 용병은 빠집니다`, '각성']; }, () => { const r = awakenAll(st); if (r.ok) audio.play('awaken'); townDone(r, `${r.n}명이 각성했습니다`); });
+    ask('[data-mfiremany]', () => { const sel = townOf(st).mercs.filter((m) => this.mPick?.includes(m.id) && canDismiss(m)); return ['여러 명 내보내기', `${sel.length}명을 내보냅니다. 되돌릴 수 없습니다\n${GRADES.map((g, i) => { const n = sel.filter((m) => (m.grade || 0) === i).length; return n ? `${g.name} ${n}명` : ''; }).filter(Boolean).join(' · ')}\n줄어드는 하루 품삯 ${sel.reduce((a, m) => a + mercWage(m), 0).toLocaleString()} G`, '내보내기']; }, () => { const r = dismissMany(st, this.mPick || []); this.mPick = null; townDone(r, `${r.n}명을 내보냈습니다`); });
     on('[data-shopsel]', (el) => { this.shopSel = el.dataset.shopsel; audio.play('click'); this.render(); });
     on('[data-gmsel]', (el) => { this.gemMerge = el.dataset.gmsel; audio.play('click'); this.render(); });
     on('[data-mside]', (el) => { this.mercSide = el.dataset.mside; audio.play('click'); this.render(); });
@@ -1857,10 +1925,16 @@ export class Windows {
         audio.play('click');
         const pick = await gamePick('등급별 합치기', opts, '합치기', '실패하면 보석 하나를 잃고, 그 보석의 다음 확률이 오릅니다'); if (!pick?.length) return;
         for (let i = have.length - 1; i >= 0; i--) if (!pick.includes(BASES[have[i].base].grade)) have.splice(i, 1); }
-      let ok = 0, fail = 0, lost = 0, gold = 0; const made = {};
+      // v0.52.9 한꺼번에 합치기는 숫자로만 셈한 뒤 가방 · 창고에 한 번씩만 반영 (예전엔 한 번 합칠 때마다 창고 전체를 저장해 1만 개쯤이면 멈추고 튕겼다)
+      let ok = 0, fail = 0, lost = 0, gold = 0; const made = {}, used = {};
       for (const x of have) { const b = BASES[x.base]; if (b.grade + 1 >= GEM_GRADES.length) continue; const cost = mergeCost(b.grade), nid = gemId(b.gem, b.grade + 1);
-        for (let k = Math.floor(x.qty / 3); k > 0; k--) { if (st.gold < cost || resCount(st, x.base) < 3) break; st.gold -= cost; gold += cost;
-          if (mergeOnce(st, x.base)) { resAdd(st, nid, 1); made[nid] = (made[nid] || 0) + 1; ok++; } else { lost += 1; fail++; } } }
+        let q = x.qty, jg = gemJang(st, x.base), u = 0;
+        while (q >= 3 && st.gold >= cost) { st.gold -= cost; gold += cost;
+          if (Math.random() < Math.min(1, mergeBase(b.grade) + jg)) { q -= 3; u += 3; jg = 0; made[nid] = (made[nid] || 0) + 1; ok++; } else { q -= 1; u += 1; jg = +(jg + 0.1).toFixed(2); lost += 1; fail++; } }
+        if (u) used[x.base] = u;
+        if (jg) (st.gemJang ||= {})[x.base] = jg; else if (st.gemJang) delete st.gemJang[x.base]; }
+      for (const [id, n] of Object.entries(used)) resTake(st, id, n);
+      for (const [id, n] of Object.entries(made)) resAdd(st, id, n);
       if (!ok && !fail) { w.ui.toast('합칠 보석이 없습니다'); audio.play('error'); return; }
       audio.play('rankup');
       this.popup('등급별 합치기', `<div class="kv"><span>성공</span><b>${ok}번</b><span>실패</span><b>${fail}번 · ${lost}개 잃음</b><span>금화</span><b>${gold.toLocaleString()} G</b></div>` + Object.entries(made).map(([id, n]) => `<div class="aff" style="color:#c0b0ff">${BASES[id].name} +${n}</div>`).join(''));
@@ -1985,6 +2059,10 @@ export class Windows {
       if (q === 'keep' && this.sgKeep !== false) this.sgPick = (this.sgPick || []).filter((i) => i !== 0);
       this.sgLast = null; audio.play('click'); this.render(); });
     on('[data-sggrade]', (el) => { this.sgGrade = Number(el.dataset.sggrade); audio.play('click'); this.render(); });
+    on('[data-sgcat]', (el) => { this.sgCat = el.dataset.sgcat; audio.play('click'); this.render(); });
+    on('[data-sgsort]', (el) => { this.sgSort = el.dataset.sgsort; audio.play('click'); this.render(); });
+    on('[data-sgauto]', (el) => { this.sgAuto = el.dataset.sgauto === '0' ? false : !this.sgAuto; audio.play('click'); this.render(); });
+    on('[data-sgag]', (el) => { const [g, v] = el.dataset.sgag.split('|'), A = (st.dustAuto ||= { g: {} }); A.g ||= {}; if (g === 'great') A.great = v === '1'; else A.g[g] = v === '1'; audio.play('click'); w.ui.dirty(); this.render(); });
     ask('[data-sggrind]', () => ['파편 갈기', `파편 ${this.sgPick.length}개를 가루로 만듭니다`, '갈기'], () => { const r = grindShard(st, this.sgSel, this.sgPick); if (!r.ok) { w.ui.toast(r.why); audio.play('error'); } else { this.sgPick = []; this.sgLast = `가루 +${r.dust}`; audio.play('click'); w.ui.dirty(); } this.render(); });
     on('[data-sgfuse]', () => { if ((this.sgPick || []).length > 3) { const r = fuseMany(st, this.sgSel, this.sgPick); if (!r.ok) { w.ui.toast(r.why); audio.play('error'); } else { this.sgPick = []; this.sgLast = `${r.used}개 → ${r.fuses}개 · 최고 ${affixText({ id: r.id, v: r.best }).match(/[+-]?[\d.]+%?/)?.[0] || r.best}`; this.sgSel = [...st.inv, ...vault().items].find((x) => x?.shard?.id === r.id && !!x.shard.great === !!r.great)?.uid ?? this.sgSel; audio.play('rankup'); w.ui.dirty(); } this.render(); return; }
       const r = fuseShard(st, this.sgSel, this.sgPick); if (!r.ok) { w.ui.toast(r.why); audio.play('error'); } else { this.sgPick = []; const hi = Math.max(...r.from); this.sgLast = `<span style="color:${gradeColor(r.grade)}">${r.great ? '탁월 ' : ''}${esc(affixText({ id: r.id, v: r.v }))} · ${sgName(r.grade)}</span> ${r.v > hi ? '▲' : r.v < Math.min(...r.from) ? '▼' : ''}`; this.sgSel = [...st.inv, ...vault().items].find((x) => x?.shard?.id === r.id && !!x.shard.great === !!r.great)?.uid ?? this.sgSel; audio.play(r.v > hi ? 'rankup' : 'click'); w.ui.dirty(); } this.render(); });

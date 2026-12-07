@@ -172,7 +172,7 @@ export const BASES = {
   t_qpolish: { name: '품질 다듬기권', type: 'raid', price: 0, stack: true, icon: 2076, text: '장비의 기본 피해 · 방어 품질을 다시 굴립니다 (낮게 나오면 그대로)' },
   t_mythroll: { name: '신화 옵션 다시 굴림권', type: 'raid', price: 0, stack: true, icon: 2124, text: '신화 전용 옵션 한 줄을 다시 굴립니다' },
   t_greatslot: { name: '탁월 칸 확장권', type: 'raid', price: 0, stack: true, icon: 2080, text: '장비의 탁월 칸을 늘립니다 (최대 5)' },
-  t_book: { name: '상급 스킬북 고르기권', type: 'raid', price: 0, stack: true, icon: 2087, text: '지금 차수의 상품 스킬북 하나를 고릅니다' }, // v0.42.10 강화 · 극한 돌파마다 1개, 100개로 신화 장비
+  t_book: { name: '상급 스킬북 고르기권', type: 'raid', price: 0, stack: true, icon: 2087, text: '1~5차 상품 스킬북 중 하나를 고릅니다' }, // v0.42.10 강화 · 극한 돌파마다 1개, 100개로 신화 장비
   dungeon_key2: { name: '강화 던전 열쇠', type: 'key', price: 6000, stack: true }, dungeon_key3: { name: '극한 던전 열쇠', type: 'key', price: 20000, stack: true }, // v0.42 제작소에서 // 상점에서 팔지 않는다: 오늘의 의뢰 · 보스에게서만
   pet_egg: { name: '강아지', type: 'pet', pet: 'pet_dog', price: 3000, stack: true, shop: true },
   pet_cat: { name: '고양이', type: 'pet', pet: 'pet_cat', price: 3000, stack: true, shop: true },

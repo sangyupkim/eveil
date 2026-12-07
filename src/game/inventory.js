@@ -4,10 +4,11 @@ import { BASES, isTwoHandedBase, isQuiverBase, isBowBase, handsOk } from '../dat
 import { isStack, sameStack } from './items.js';
 import { meetsReq } from './skills.js';
 import { totalStats } from './player.js';
-import { SHARD, shardFrom, mergeShard } from './shards.js';
+import { SHARD, shardFrom, mergeShard, autoGrind } from './shards.js';
 
 export const bagSize = (st) => CONFIG.inventorySize + 8 * (st?.town?.research?.bag || 0);
 export function addItem(st, it) {
+  if (it?.shard && autoGrind(st, it)) return true; // v0.52.9 가루 자동 갈기
   if (it?.shard && mergeShard(st.inv, it)) return true; // v0.49.11 같은 옵션 파편은 한 칸에
   if (isStack(it)) {
     const same = st.inv.find((x) => sameStack(x, it));

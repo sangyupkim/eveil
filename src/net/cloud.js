@@ -79,7 +79,8 @@ export const cloud = {
     const sk = (st.quickSets || [st.quick]).map((q) => (q || []).filter(Boolean).join(',')).join('|');
     return post({ type: 'ash_raid_put', token: account.token, cid: st.cid, wk, g, t, sk });
   },
-  async raidList(wk, g) { if (!(await this.available())) return null; const r = await post({ type: 'ash_raid_list', wk, g }); return r.ok ? r.list || [] : []; },
+  // v0.52.9 내 기록 · 순위도 함께 (50위 밖이어도)
+  async raidList(wk, g, st) { if (!(await this.available())) return null; const me = account && st?.cid && !st.guest ? { token: account.token, cid: st.cid } : {}; const r = await post({ type: 'ash_raid_list', wk, g, ...me }); return r.ok ? { list: r.list || [], me: r.me || null } : { list: [], me: null }; },
   async rank(by = 'aw') {
     if (!(await this.available())) return null;
     const r = await post({ type: 'ash_rank', by });
@@ -218,5 +219,6 @@ export const cloud = {
     if (r.error === 'auth') this.logout();
     if (r.error === 'moved') this.kick();
     if (r.error === 'behind') this.onBehind?.(); // v0.52.7 서버에 더 진행된 저장이 있다 (이 기기 진행이 낡음)
+    if (['big', 'offline', 'bad_save'].includes(r.error)) { globalThis.__saveWarn?.(r.error); lastPut = 0; } // v0.52.9 실패는 알리고 다음 자동 저장 때 바로 다시
   },
 };

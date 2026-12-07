@@ -9,6 +9,8 @@ import { AWAKEN_SKILLS } from './awaken_skills.js';
 // power: 랭크 1의 위력, perRank: 랭크당 증가
 //   weapon 계열은 무기 피해 배수, 주문 계열은 기본 피해(지능 배율이 곱해진다)
 
+// v0.52.9 스킬 차수 한 곳에서: 정리된 스킬은 chasu, 단검(dg_)처럼 따로 둔 스킬은 각성 조건으로 (예전엔 tier-1로 셈해 단검 5차가 4차 · 책 등급이 한 칸씩 어긋났다)
+export const skillChasu = (sk) => sk?.chasu || Math.max(1, Math.min(5, sk?.awaken || 1));
 export const BOOK_TIERS = {
   1: { name: '하급', color: '#cfc6b0' },
   2: { name: '중급', color: '#6fa8ff' },

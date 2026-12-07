@@ -152,6 +152,18 @@ function findShard(st, uid) {
 }
 function putShard(st, sh) { if (mergeShard(st.inv, sh)) return; if (mergeShard(vault().items, sh)) { vaultSave(); return; } st.inv.push(sh); }
 
+// v0.52.9 가루 자동 갈기 (원정 「받을 장비」 분해와 같은 방식): st.dustAuto = { g: { 0: true, … }, great: false }
+//  켠 등급의 파편은 얻자마자 가루로 (탁월은 「탁월 포함」을 켤 때만). 갈린 값은 남기지 않고 가루만 더한다
+export const dustAutoOn = (st) => Object.values(st.dustAuto?.g || {}).some(Boolean);
+export function autoGrind(st, it) {
+  const A = st?.dustAuto; if (!it?.shard || !A || !dustAutoOn(st)) return false;
+  const gr = !!it.shard.great; if (gr && !A.great) return false;
+  const vs = shardVals(it), keep = []; let dust = 0, n = 0;
+  for (const v of vs) { const g = Math.min(4, shardGrade(it.shard.id, v, gr)); if (A.g[g]) { dust += dustOf(shardGrade(it.shard.id, v, gr), gr); n++; } else keep.push(v); }
+  if (!n) return false;
+  st.shardDust = (st.shardDust || 0) + dust; A.made = (A.made || 0) + dust; A.n = (A.n || 0) + n;
+  if (!keep.length) return true; setVals(it, keep); return false;
+}
 // 갈기: 고른 값들(vis)을 가루로
 export function grindShard(st, uid, vis) {
   const f = findShard(st, uid); if (!f || !vis?.length) return { ok: false, why: '파편을 고르세요' };

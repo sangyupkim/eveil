@@ -443,7 +443,7 @@ export function hire(st, id, now = Date.now()) {
   return { ok: true, m };
 }
 export const mercById = (st, id) => townOf(st).mercs.find((m) => m.id === id) || null;
-export function dismiss(st, id) { const t = townOf(st), i = t.mercs.findIndex((m) => m.id === id); if (i < 0 || t.mercs[i].job) return { ok: false }; t.mercs.splice(i, 1); return { ok: true }; }
+export function dismiss(st, id) { const t = townOf(st), i = t.mercs.findIndex((m) => m.id === id); if (i < 0 || t.mercs[i].job) return { ok: false }; if (t.mercs[i].lock) return { ok: false, why: '잠긴 용병입니다' }; t.mercs.splice(i, 1); return { ok: true }; }
 // 일 맡기기: 광산 · 약초밭 (건물 단계만큼 자리). plot = null이면 쉬게
 export function assignMerc(st, id, plot) {
   const t = townOf(st), m = mercById(st, id);
@@ -468,6 +468,19 @@ export function awakenMerc(st, id) {
   for (const k of SKILLS_ALL) m[k] = Math.round((m[k] || 1) * 1.15 * 10) / 10;
   return { ok: true };
 }
+// v0.52.9 일괄 각성: 잠금 · 파견 제외, 레벨 20인 용병을 각성 비용이 싼 순서로 금화가 닿는 만큼
+export function awakenTargets(st) {
+  const list = townOf(st).mercs.filter((m) => !m.lock && !m.job && m.lv >= MERC.lvMax && (m.aw || 0) < MERC.awMax).sort((a, c) => awakenCost(a) - awakenCost(c));
+  let gold = st.gold; const ok = [];
+  for (const m of list) { const c = awakenCost(m); if (gold < c) break; gold -= c; ok.push(m); }
+  return { ok, all: list, cost: st.gold - gold };
+}
+export function awakenAll(st) { const T = awakenTargets(st); let n = 0; for (const m of T.ok) if (awakenMerc(st, m.id).ok) n++; return { ok: n > 0, n, why: n ? '' : '각성할 용병이 없습니다' }; }
+// 여러 명 내보내기: 잠금 · 일하는 중 · 파견 중은 빼고
+export const canDismiss = (m) => !m.lock && !m.job && !m.work;
+export function dismissMany(st, ids) { const t = townOf(st), set = new Set(ids); const out = t.mercs.filter((m) => set.has(m.id) && canDismiss(m)); for (const m of out) t.mercs.splice(t.mercs.indexOf(m), 1); return { ok: out.length > 0, n: out.length }; }
+// 용병 전투력 (파견 힘과 같은 식, 지역 보정 전)
+export const mercPow = (m) => Math.round((m.lv * 2 + (m.aw || 0) * 6 + (m.hunt || 0) * 1.5) * (m.gear ? 1 + m.gear.ilvl * 0.012 * ({ magic: 1, rare: 1.3, hero: 1.6, legend: 2 }[m.gear.rarity] || 0.8) : 1));
 // 예전 저장: 일꾼 수 · 이름만 있던 용병을 새 용병으로
 function migrateMercs(t) {
   t.mercs ||= [];

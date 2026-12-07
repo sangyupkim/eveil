@@ -68,11 +68,21 @@ export function raidWeek(wk = weekKey()) {
   return { wk, lord, bosses, muts, rule };
 }
 // 이번 주 내 기록 (주가 바뀌면 새로)
+//  v0.52.9 주가 바뀌면 지난주 기록은 raidPrev로 · 등급마다 가장 빠른 기록은 raidAll에 남긴다
 export function raidOf(st, wk = weekKey()) {
-  if (!st.raid || st.raid.wk !== wk) st.raid = { wk, claims: 0, best: {}, buys: {} };
+  // 지난주에 시작한 원정을 이번 주에 끝낸 경우: 이번 주 기록을 지우지 않고 지난주 기록에 적는다
+  if (st.raid?.wk && wk < st.raid.wk) { const p = st.raidPrev?.wk === wk ? st.raidPrev : (st.raidPrev = { wk, best: {} }); return { wk, claims: 0, best: p.best, buys: {} }; }
+  if (!st.raid || st.raid.wk !== wk) {
+    if (st.raid?.wk && st.raid.wk < wk && Object.keys(st.raid.best || {}).length) st.raidPrev = { wk: st.raid.wk, best: { ...st.raid.best } };
+    st.raid = { wk, claims: 0, best: {}, buys: {} };
+  }
   st.raid.best ||= {}; st.raid.buys ||= {};
   return st.raid;
 }
+// 지난주 열쇠 (월요일 기준 7일 전)
+export const prevWeekKey = (wk = weekKey()) => { const d = new Date(wk.slice(1) + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 7); return 'w' + d.toISOString().slice(0, 10); };
+// 등급마다 지금까지 가장 빠른 기록
+export function raidAllBest(st, g, sec) { const a = (st.raidAll ||= {}); if (sec != null && (!a[g] || sec < a[g])) a[g] = Math.round(sec * 10) / 10; return a[g]; }
 export const raidOpen = (st) => (st.finalBoss || 0) >= 1 || !!st.bossDone?.throne;
 export const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
