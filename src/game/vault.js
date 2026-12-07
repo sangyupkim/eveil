@@ -30,9 +30,11 @@ export function restoreOldVault(st) {
 }
 export const vaultReady = () => synced || !cloud.id;
 export function vaultSave() { save(); }
+// v0.52.12 한 번에 여러 물건이 들어오면 기기 저장은 그 일이 끝난 직후 한 번만 (예전엔 물건 하나마다 창고 전체를 써서 접속이 멈췄다)
+let localQ = false;
 function save() {
   V.at = Date.now();
-  try { localStorage.setItem(KEY, JSON.stringify(V)); } catch { /* 무시 */ }
+  if (!localQ) { localQ = true; queueMicrotask(() => { localQ = false; try { localStorage.setItem(KEY, JSON.stringify(V)); } catch { /* 무시 */ } }); }
   if (!synced) return; // 맞춘 뒤에만 서버로
   clearTimeout(putT);
   putT = setTimeout(() => cloud.vaultSave(JSON.stringify(V.items), V.at), 1500);

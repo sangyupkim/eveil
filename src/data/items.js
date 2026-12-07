@@ -430,8 +430,13 @@ export const affixFits = (a, base) => (!a.slots || a.slots.includes(base.slot)) 
 // v0.50 스탯 옵션 가중: 그 장비의 주 · 보조 스탯이 잘 붙는다 (주 ×3 · 보조 ×2 · 나머지 ×0.5). 장신구는 고르게
 const MAT = [[/iron|knight|great_helm|plate|chain|gauntlet|war_boots|heavy|warden|dragon_(helm|plate|gauntlets|boots|belt)|frost_(helm|plate|gauntlets|boots)|투구|갑주|건틀릿|장화|흉갑|손갑|전투화/, ['str', 'vit']],
   [/leather|hunter|scout|shadow|hood|두건|가죽|장갑/, ['dex', 'str']], [/cloth|wizard|sage|arcane|frost_robe|inferno|mage|ember|rune_sash|모자|로브|법의|소매|신발|허리끈|관$|신$/, ['int', 'wis']]];
+const PREF = new WeakMap(); // v0.52.12 장비마다 한 번만 셈 (예전엔 부를 때마다 장비 목록 전체를 뒤졌다)
 export function statPref(b) {
   if (!b) return null;
+  if (PREF.has(b)) return PREF.get(b);
+  const r = statPref0(b); PREF.set(b, r); return r;
+}
+function statPref0(b) {
   if (b.line) { const side = { str: 'vit', dex: 'str', int: 'wis', wis: 'int', vit: 'str' }[b.line]; return [b.line, side]; }
   if (b.slot === 'weapon') { const c = WEAPON_CLASSES[b.cls]; return c ? [c.ap, c.side || c.ap] : null; }
   if (b.slot === 'offhand') { const n = b.name || ''; return /화살통/.test(n) ? ['dex', 'str'] : offKind(b) === 'magic' ? (/보주|orb/.test(n + (b.tpl || '')) ? ['wis', 'int'] : ['int', 'wis']) : ['vit', 'str']; }

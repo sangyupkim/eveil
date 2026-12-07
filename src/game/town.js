@@ -16,10 +16,12 @@ import { GEMS, gemId, gemGradeFor } from '../data/legends.js';
 const GEM_KINDS = Object.keys(GEMS);
 import { shardFrom, rollShard, mergeShard } from './shards.js';
 
+const MIGRATED = new WeakMap();
 export function townOf(st, now = Date.now()) {
   st.town ||= { plots: {}, mercs: [], last: now };
   st.town.herbs ||= {};
-  migrateMercs(st.town);
+  // v0.52.12 예전 용병 손질은 처음 · 용병 수가 바뀔 때만 (예전엔 부를 때마다 용병 수백 명을 훑어 접속 뒤에도 무거웠다)
+  if (MIGRATED.get(st.town) !== st.town.mercs?.length || st.town.workers) { migrateMercs(st.town); MIGRATED.set(st.town, st.town.mercs.length); }
   if (!st.town.__res) resources(st);
   return st.town;
 }

@@ -157,7 +157,14 @@ export function itemValue(it) {
 export const affixText = (a) => AFFIXES[a.id].text.replace('{v}', a.v);
 
 // 드랍할 기본 아이템 고르기 (아이템 레벨에 맞는 것)
+// v0.52.12 레벨마다 후보 목록을 한 번만 만든다 (예전엔 뽑을 때마다 장비 수천 개를 걸러, 용병 수백 명이 한꺼번에 돌아오면 접속이 1분 넘게 멈췄다)
+const BASE_IDS = new Map();
 export function rollBase(ilvl, rng = R) {
+  let ids = BASE_IDS.get(ilvl);
+  if (!ids) { ids = baseIdsFor(ilvl); if (BASE_IDS.size > 3000) BASE_IDS.clear(); BASE_IDS.set(ilvl, ids); }
+  return pick(ids, rng);
+}
+function baseIdsFor(ilvl) {
   // 그 레벨에서 나올 장비: 무기 · 방어구는 16레벨 안, 장신구는 40레벨 안의 단계 (낮은 반지가 높은 곳에서 섞이지 않게)
   const ok = (b, span) => (b.minLvl ?? 1) <= ilvl && (b.minLvl ?? 1) > ilvl - span;
   let ids = Object.keys(BASES).filter((id) => { const b = BASES[id]; if (!b.slot || b.noDrop) return false; return ok(b, b.slot === 'amulet' || b.slot === 'ring' ? 40 : 16); });
@@ -166,7 +173,7 @@ export function rollBase(ilvl, rng = R) {
     const top = Math.max(...Object.values(BASES).filter((b) => b.slot && (b.minLvl ?? 1) <= ilvl).map((b) => b.minLvl ?? 1));
     ids = Object.keys(BASES).filter((id) => BASES[id].slot && !BASES[id].noDrop && (BASES[id].minLvl ?? 1) > top - 16 && (BASES[id].minLvl ?? 1) <= ilvl);
   }
-  return pick(ids, rng);
+  return ids;
 }
 
 export function rollRarity(table, magicFind = 0, rng = R, legendCap = 0.05) {
