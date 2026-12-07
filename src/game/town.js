@@ -468,9 +468,9 @@ export function awakenMerc(st, id) {
   for (const k of SKILLS_ALL) m[k] = Math.round((m[k] || 1) * 1.15 * 10) / 10;
   return { ok: true };
 }
-// v0.52.9 일괄 각성: 잠금 · 파견 제외, 레벨 20인 용병을 각성 비용이 싼 순서로 금화가 닿는 만큼
+// v0.52.9 일괄 각성: 잠금만 빼고 (한 명씩 각성처럼 파견 중이어도 — 반복 파견이면 늘 파견 중이라 대상이 없었다), 레벨 20인 용병을 각성 비용이 싼 순서로 금화가 닿는 만큼
 export function awakenTargets(st) {
-  const list = townOf(st).mercs.filter((m) => !m.lock && !m.job && m.lv >= MERC.lvMax && (m.aw || 0) < MERC.awMax).sort((a, c) => awakenCost(a) - awakenCost(c));
+  const list = townOf(st).mercs.filter((m) => !m.lock && m.lv >= MERC.lvMax && (m.aw || 0) < MERC.awMax).sort((a, c) => awakenCost(a) - awakenCost(c));
   let gold = st.gold; const ok = [];
   for (const m of list) { const c = awakenCost(m); if (gold < c) break; gold -= c; ok.push(m); }
   return { ok, all: list, cost: st.gold - gold };

@@ -3979,4 +3979,9 @@ export default {"새끼 개미귀신":"Antlion Hatchling",
 "{}. 왕좌 원정 순위에 기록이 올라가지 않던 문제를 고쳤고, 지난주 순위와 내 최고 기록을 볼 수 있습니다.":"{}. Fixed Throne Expedition records not reaching the ranking; last week's ranking and your best times are now shown.",
 "{}. 저장이 큰 캐릭터의 서버 저장이 실패하던 문제를 고쳤습니다. 저장에 실패하면 알려 주고 다시 시도합니다.":"{}. Fixed cloud saves failing for characters with large saves. A failed save is now reported and retried.",
 "{}. 보석을 아주 많이 한꺼번에 합칠 때 게임이 멈추던 문제를 고쳤습니다.":"{}. Fixed the game freezing when merging a very large number of gems at once.",
-"{}. 상점에서 살 때 성공 · 실패가 눈에 보이고, 보스 체력바 · 지도 주변 표시가 겹치지 않게 했습니다.":"{}. Shop purchases now clearly show success or failure, and the boss health bar and map-area labels no longer overlap."};
+"{}. 상점에서 살 때 성공 · 실패가 눈에 보이고, 보스 체력바 · 지도 주변 표시가 겹치지 않게 했습니다.":"{}. Shop purchases now clearly show success or failure, and the boss health bar and map-area labels no longer overlap.",
+"금화 부족 · 다음 {}":"Not enough gold · next {}",
+"레벨 {} 용병 없음":"No level {} mercenaries",
+"· 금화 부족 · 다음 {}":"· Not enough gold · next {}",
+"· 레벨 {} 용병 없음":"· No level {} mercenaries",
+"잠긴 용병은 빠집니다":"Locked mercenaries are left out"};
