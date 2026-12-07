@@ -2171,8 +2171,21 @@ export class World {
     this.scene.add(g.drawable);
     g.label = dr.kind === 'gold' ? `${dr.amount} 골드` : itemName(dr.item) + (dr.item.qty > 1 ? ` ×${dr.item.qty}` : '');
     g.color = dr.kind === 'gold' ? '#ffd040' : itemColor(dr.item);
+    g.rank = dr.kind === 'gold' ? -1 : rank;
     this.ground.push(g);
+    this.capGround();
     return g;
+  }
+  // v0.52.11 바닥 아이템 상한: 토벌지처럼 오래 머무는 곳에서 줍지 않는 물건이 끝없이 쌓여 랙 · 메모리 부족으로 꺼지던 것
+  //  넘치면 금화는 바로 주머니로, 물건은 낮은 등급 · 오래된 것부터 치운다 (죽어서 떨어뜨린 장비 · 영웅 이상 · 스킬북 · 파편은 건드리지 않는다)
+  capGround() {
+    const MAX = 120, free = this.ground.filter((x) => !x.expires && !x.deathDrop);
+    if (free.length <= MAX) return;
+    const cand = free.filter((x) => x.rank < 3).sort((a, b) => a.rank - b.rank || a.born - b.born);
+    for (const x of cand.slice(0, free.length - MAX)) {
+      if (x.kind === 'gold') { this.st.gold += x.amount || 0; }
+      this.scene.remove(x.drawable); const i = this.ground.indexOf(x); if (i >= 0) this.ground.splice(i, 1);
+    }
   }
 
   pickup(g) {
