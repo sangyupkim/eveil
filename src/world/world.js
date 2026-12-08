@@ -696,7 +696,9 @@ export class World {
 
   // ───────── 지역 습격 ─────────
   // 사냥터에 10~15분마다 무리가 몰려온다. 90초 안에 다 잡으면 보상
-  raidStep(dt) {
+  //  v0.52.13 주의: 같은 이름(raidStep)의 왕좌 원정 함수가 아래에 있어 v0.49.70부터 이 함수는 불리지 않았다 (지역 습격이 꺼져 있음).
+  //  이름만 나눠 두고, 켜는 것은 따로 정한다
+  fieldRaidStep(dt) {
     const st = this.st, P = this.player.pos;
     if (this.raid) {
       this.raid.t -= dt;
@@ -1120,7 +1122,7 @@ export class World {
     const c = this.raidCenter(); this.fx.pillar(c.x, c.z, 0xffd060, 2.2, 9, 2);
     this.raidReward(R);
     // v0.52.9 올리지 못하면 까닭을 알린다
-    const why = { no_nick: '순위에는 계정 · 닉네임이 있어야 올라갑니다', limit: '오늘은 원정 기록을 더 올릴 수 없습니다', offline: '서버에 닿지 않아 순위에 올리지 못했습니다' };
+    const why = { no_nick: '순위에는 계정 · 닉네임이 있어야 올라갑니다', limit: '오늘은 원정 기록을 더 올릴 수 없습니다', offline: '서버에 닿지 않아 순위에 올리지 못했습니다', too_fast: '기록이 너무 빨라 순위에 올리지 못했습니다', bad: '지난 원정 기록이라 순위에 올리지 못했습니다' };
     cloud.raidSubmit(R.W.wk, g, sec, st).then((r) => { const W = globalThis.__game?.windows; if (W?.raidRank) delete W.raidRank[`${R.W.wk}|${g}`]; if (r?.ok) return; const m = st.guest || r?.error === 'no_nick' || !r?.error ? why.no_nick : why[r.error] || '순위에 올리지 못했습니다'; this.ui.log(m, '#a09080'); }).catch(() => this.ui.log(why.offline, '#a09080'));
     this.ui.dirty();
   }
@@ -3286,7 +3288,7 @@ export class World {
     st.playTime += dt;
     this.checkDungeonGate(dt);
     this.checkChests();
-    this.raidStep(dt);
+    this.raidStep(dt); // v0.52.13 왕좌 원정 (예전엔 지역 습격 자리였다 — 아래와 함께 한 프레임에 두 번 돌아 정비 · 군주 기믹 시간이 절반. 지금 감각을 그대로 둔다)
     this.merchantStep(dt);
     this.rumorStep(dt);
     this.dungeonStep(dt);

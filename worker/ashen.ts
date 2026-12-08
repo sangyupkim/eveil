@@ -264,11 +264,11 @@ export async function ashen(db: DB, d: Record<string, unknown>, ip: string, admi
     // v0.50 왕좌 원정 기록: 이번 주만 · 등급별 최소 시간보다 빠르면 거절 · 하루 20번까지 · 순위 이름은 차지한 닉네임
     const g = Math.floor(Number(d.g)), t = Number(d.t);
     const k = new Date(Date.now() + 9 * 3600e3); k.setUTCDate(k.getUTCDate() - ((k.getUTCDay() + 6) % 7)); const wk = 'w' + k.toISOString().slice(0, 10);
-    // v0.52.9 지난주에 시작해 월요일 0시를 넘겨 끝난 원정도 그 주 기록으로 받는다 (정비 시간이 64초라 그보다 빠른 기록만 거절)
+    // v0.52.9 지난주에 시작해 월요일 0시를 넘겨 끝난 원정도 그 주 기록으로 받는다
     const pk = new Date(k.getTime() - 7 * 86400e3), pwk = 'w' + pk.toISOString().slice(0, 10);
     const rwk = String(d.wk);
     if ((rwk !== wk && rwk !== pwk) || !(g >= 0 && g <= 4) || !(t > 0 && t <= 960)) return { ok: false, error: 'bad' };
-    if (t < 60) return { ok: false, error: 'too_fast' };
+    if (t < 30) return { ok: false, error: 'too_fast' }; // v0.52.13 정비가 실제로는 2 + 10초 × 3 = 32초 (원정 단계가 한 프레임에 두 번 돈다) — 보스를 한 방에 잡으면 36초쯤이 나온다
     const day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
     const c = await db.prepare('SELECT n FROM ash_raid_put WHERE id = ? AND day = ?').bind(key, day).first<{ n: number }>();
     if ((c?.n || 0) >= 20) return { ok: false, error: 'limit' };
